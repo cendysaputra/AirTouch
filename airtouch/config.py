@@ -77,6 +77,8 @@ class Config:
     scroll_drag_gain: float = 40.0  # drag: notches per full frame height
     scroll_deadzone: float = 0.04  # fraction of frame height
     invert_scroll: bool = False
+    # Moving the two-finger pose sideways scrolls horizontally.
+    horizontal_scroll_enabled: bool = True
 
     # --- Swipe --------------------------------------------------------------
     swipe_enabled: bool = True
