@@ -13,6 +13,7 @@ from typing import Any
 
 SCROLL_MODES = ("joystick", "drag")
 SWIPE_ACTIONS = ("tab", "app", "desktop")
+THREE_FINGER_ACTIONS = ("zoom", "volume")
 
 
 class ConfigError(ValueError):
@@ -88,6 +89,14 @@ class Config:
     swipe_cooldown_seconds: float = 0.9
     swipe_invert: bool = False
 
+    # --- Three fingers (index + middle + ring) -----------------------------
+    # Raise or lower the hand from where the pose started to zoom in/out
+    # (works in browsers and editors) or change the volume (Windows, macOS).
+    three_finger_enabled: bool = True
+    three_finger_action: str = "zoom"
+    three_finger_deadzone: float = 0.06  # fraction of frame height
+    three_finger_repeat_seconds: float = 0.3
+
     # --- Pause --------------------------------------------------------------
     pause_gesture_enabled: bool = True
     pause_hold_seconds: float = 1.0
@@ -137,6 +146,12 @@ class Config:
         check(0.0 < self.swipe_distance < 1.0, "swipe_distance must be between 0 and 1")
         check(self.swipe_window_seconds > 0, "swipe_window_seconds must be positive")
         check(self.swipe_cooldown_seconds >= 0, "swipe_cooldown_seconds must be 0 or more")
+        check(
+            self.three_finger_action in THREE_FINGER_ACTIONS,
+            f"three_finger_action must be one of {THREE_FINGER_ACTIONS}",
+        )
+        check(0.0 <= self.three_finger_deadzone < 0.5, "three_finger_deadzone must be 0..0.5")
+        check(self.three_finger_repeat_seconds > 0, "three_finger_repeat_seconds must be positive")
         check(self.pause_hold_seconds > 0, "pause_hold_seconds must be positive")
 
         if problems:
