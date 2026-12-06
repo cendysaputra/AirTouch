@@ -62,6 +62,9 @@ class CursorMapper:
 
     Only the "active region" (the frame minus ``margin`` on every side) maps to
     the screen. Positions outside it are clamped to the screen edge.
+    ``shift_y`` moves the region up (negative) or down, so the hand can reach
+    the bottom of the screen without the wrist leaving the camera frame. It is
+    limited to the margin so the region never leaves the frame.
     """
 
     def __init__(
@@ -69,6 +72,7 @@ class CursorMapper:
         screen_width: int,
         screen_height: int,
         margin: float = 0.15,
+        shift_y: float = 0.0,
         min_cutoff: float = 1.0,
         beta: float = 8.0,
         d_cutoff: float = 1.0,
@@ -81,6 +85,8 @@ class CursorMapper:
         self.screen_width = int(screen_width)
         self.screen_height = int(screen_height)
         self.margin = margin
+        # The region must stay inside the frame, so the shift is limited to the margin.
+        self.shift_y = max(-margin, min(margin, shift_y))
         self.deadzone_px = max(0, int(deadzone_px))
         self._fx = OneEuroFilter(min_cutoff, beta, d_cutoff)
         self._fy = OneEuroFilter(min_cutoff, beta, d_cutoff)
@@ -89,14 +95,15 @@ class CursorMapper:
     @property
     def active_region(self) -> Tuple[float, float, float, float]:
         """(left, top, right, bottom) in normalised frame coordinates."""
-        m = self.margin
-        return (m, m, 1.0 - m, 1.0 - m)
+        m, s = self.margin, self.shift_y
+        return (m, m + s, 1.0 - m, 1.0 - m + s)
 
     def region_to_unit(self, x: float, y: float) -> Tuple[float, float]:
         """Map frame coordinates to 0..1 inside the active region, clamped."""
+        left, top, _, _ = self.active_region
         span = 1.0 - 2.0 * self.margin
-        u = (x - self.margin) / span
-        v = (y - self.margin) / span
+        u = (x - left) / span
+        v = (y - top) / span
         return min(max(u, 0.0), 1.0), min(max(v, 0.0), 1.0)
 
     def reset(self) -> None:
