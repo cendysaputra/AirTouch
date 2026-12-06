@@ -15,6 +15,7 @@ SCROLL_MODES = ("joystick", "drag")
 SWIPE_ACTIONS = ("tab", "app", "desktop")
 THREE_FINGER_ACTIONS = ("zoom", "volume")
 CURSOR_MODES = ("absolute", "relative")
+HAND_PREFERENCES = ("any", "left", "right")
 
 
 class ConfigError(ValueError):
@@ -35,6 +36,9 @@ class Config:
     min_detection_confidence: float = 0.6
     min_presence_confidence: float = 0.6
     min_tracking_confidence: float = 0.6
+    # Which hand controls the computer. "any" follows the biggest (closest)
+    # hand; "left"/"right" ignore the other hand, so it can rest on the desk.
+    hand: str = "any"
 
     # --- Cursor -------------------------------------------------------------
     # "absolute": the active region maps onto the screen (point where you want).
@@ -139,6 +143,7 @@ class Config:
         check(0.0 <= self.min_detection_confidence <= 1.0, "min_detection_confidence must be 0..1")
         check(0.0 <= self.min_presence_confidence <= 1.0, "min_presence_confidence must be 0..1")
         check(0.0 <= self.min_tracking_confidence <= 1.0, "min_tracking_confidence must be 0..1")
+        check(self.hand in HAND_PREFERENCES, f"hand must be one of {HAND_PREFERENCES}")
         check(self.cursor_mode in CURSOR_MODES, f"cursor_mode must be one of {CURSOR_MODES}")
         check(self.relative_gain > 0, "relative_gain must be positive")
         check(0.0 <= self.active_region_margin < 0.45, "active_region_margin must be 0..0.45")
