@@ -7,13 +7,14 @@ first test on a new machine and for running without a display.
 
 from __future__ import annotations
 
+import contextlib
 import sys
-from typing import Callable, List, Optional, Tuple
+from collections.abc import Callable
 
-Hotkey = Tuple[str, ...]
+Hotkey = tuple[str, ...]
 
 
-def current_platform(name: Optional[str] = None) -> str:
+def current_platform(name: str | None = None) -> str:
     """Return ``"windows"``, ``"mac"`` or ``"linux"``."""
     name = name or sys.platform
     if name.startswith("win"):
@@ -23,7 +24,7 @@ def current_platform(name: Optional[str] = None) -> str:
     return "linux"
 
 
-def swipe_hotkey(action: str, direction: str, platform: Optional[str] = None) -> Hotkey:
+def swipe_hotkey(action: str, direction: str, platform: str | None = None) -> Hotkey:
     """Keys to press for a swipe.
 
     ``action`` is ``"tab"``, ``"app"`` or ``"desktop"``; ``direction`` is
@@ -51,7 +52,7 @@ def swipe_hotkey(action: str, direction: str, platform: Optional[str] = None) ->
     raise ValueError(f"Unknown swipe action: {action}")
 
 
-def scroll_units_per_notch(platform: Optional[str] = None) -> int:
+def scroll_units_per_notch(platform: str | None = None) -> int:
     """pyautogui scroll units for one wheel notch.
 
     On Windows pyautogui sends raw wheel deltas, where one notch is 120.
@@ -63,7 +64,7 @@ def scroll_units_per_notch(platform: Optional[str] = None) -> int:
 class Controller:
     """Interface for anything that can move the mouse and press keys."""
 
-    def screen_size(self) -> Tuple[int, int]:
+    def screen_size(self) -> tuple[int, int]:
         raise NotImplementedError
 
     def move(self, x: int, y: int) -> None:
@@ -93,7 +94,7 @@ class FailSafeTriggered(RuntimeError):
 
 
 class PyAutoGuiController(Controller):
-    def __init__(self, platform: Optional[str] = None) -> None:
+    def __init__(self, platform: str | None = None) -> None:
         try:
             import pyautogui  # imported lazily: it needs a display to load
         except Exception as exc:  # pragma: no cover - depends on the machine
@@ -111,7 +112,7 @@ class PyAutoGuiController(Controller):
         pyautogui.PAUSE = 0
         self._platform = platform or current_platform()
         self._units = scroll_units_per_notch(self._platform)
-        self._pressed: List[str] = []
+        self._pressed: list[str] = []
 
     def _guard(self, fn: Callable[[], None]) -> None:
         try:
@@ -119,7 +120,7 @@ class PyAutoGuiController(Controller):
         except self._pg.FailSafeException as exc:
             raise FailSafeTriggered(str(exc)) from exc
 
-    def screen_size(self) -> Tuple[int, int]:
+    def screen_size(self) -> tuple[int, int]:
         width, height = self._pg.size()
         return int(width), int(height)
 
@@ -148,10 +149,9 @@ class PyAutoGuiController(Controller):
 
     def release_all(self) -> None:
         for button in list(self._pressed):
-            try:
+            # Never let cleanup fail, even when the fail-safe trips.
+            with contextlib.suppress(Exception):
                 self._pg.mouseUp(button=button, _pause=False)
-            except Exception:
-                pass
         self._pressed.clear()
 
 
@@ -160,16 +160,16 @@ class DryRunController(Controller):
 
     def __init__(
         self,
-        screen: Tuple[int, int] = (1920, 1080),
+        screen: tuple[int, int] = (1920, 1080),
         log: Callable[[str], None] = print,
         log_moves: bool = False,
     ) -> None:
         self._screen = screen
         self._log = log
         self._log_moves = log_moves
-        self.events: List[Tuple] = []
+        self.events: list[tuple] = []
 
-    def screen_size(self) -> Tuple[int, int]:
+    def screen_size(self) -> tuple[int, int]:
         return self._screen
 
     def move(self, x: int, y: int) -> None:
