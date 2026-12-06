@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 import cv2
 
@@ -30,7 +30,7 @@ POSE_LABELS = {
 HELP_TEXT = "p/space: pause   q/esc: quit"
 
 
-def _px(point: Sequence[float], width: int, height: int) -> Tuple[int, int]:
+def _px(point: Sequence[float], width: int, height: int) -> tuple[int, int]:
     return int(point[0] * width), int(point[1] * height)
 
 
@@ -67,7 +67,7 @@ def draw_hand(frame, hand: Sequence[Sequence[float]], snapshot: GestureSnapshot)
         cv2.circle(frame, index, 12, CYAN, 2, cv2.LINE_AA)
 
 
-def draw_region(frame, region: Tuple[float, float, float, float], paused: bool) -> None:
+def draw_region(frame, region: tuple[float, float, float, float], paused: bool) -> None:
     height, width = frame.shape[:2]
     x0, y0, x1, y1 = region
     color = GREY if paused else CYAN
@@ -117,9 +117,9 @@ def draw_status(
 
 def render(
     frame,
-    hand: Optional[Sequence[Sequence[float]]],
+    hand: Sequence[Sequence[float]] | None,
     snapshot: GestureSnapshot,
-    region: Tuple[float, float, float, float],
+    region: tuple[float, float, float, float],
     fps: float,
     message: str = "",
 ):
