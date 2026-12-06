@@ -39,6 +39,9 @@ the log has the settings, camera and platform warnings in one place.
 
 | Problem | Fix |
 | --- | --- |
-| `pip install mediapipe` fails | Your Python version has no MediaPipe wheel yet. Use Python 3.10-3.12 |
+| `pip install mediapipe` fails | Your Python version has no MediaPipe wheel yet. Python 3.10-3.12 works everywhere; Intel Macs need one of those |
+| `import cv2` fails, or `cv2` has no `VideoCapture` | Two OpenCV packages are installed. Run `pip uninstall -y opencv-python opencv-contrib-python` then `pip install -r requirements.txt` |
 | Model download fails | Download `hand_landmarker.task` from the URL in the error and pass `--model path/to/hand_landmarker.task` |
+| `CERTIFICATE_VERIFY_FAILED` on macOS | Run *Install Certificates.command* from the Python folder in Applications, then start AirTouch again |
+| "The cached hand model ... is damaged" | Nothing to do: AirTouch downloads it again. If that keeps failing, you are probably behind a Wi-Fi login page; sign in there first |
 | `ImportError: libEGL.so.1` (Linux) | `sudo apt install libegl1` |
