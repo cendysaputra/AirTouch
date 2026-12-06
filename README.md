@@ -128,6 +128,21 @@ python -m airtouch --save-config my.json  # write all current settings to a JSON
 python -m airtouch --help
 ```
 
+More options:
+
+```bash
+python -m airtouch --width 1280 --height 720  # ask the webcam for another resolution
+python -m airtouch --no-mirror        # don't flip the image (for a camera facing away from you)
+python -m airtouch --cursor-mode relative  # trackpad-style cursor without a profile
+python -m airtouch --scroll-mode drag # scroll by dragging two fingers instead of joystick-style
+python -m airtouch --invert-scroll    # flip the scroll direction
+python -m airtouch --no-swipe         # turn palm swipes off
+python -m airtouch --start-paused     # start paused; make a fist or press p to begin
+python -m airtouch --dry-run --verbose  # dry run that also prints every cursor move
+python -m airtouch --log-level debug --log-file airtouch.log  # detailed log for bug reports
+python -m airtouch --version
+```
+
 ### Keys (preview window focused)
 
 | Key | Action |
@@ -145,6 +160,7 @@ Start from a profile if one fits:
 
 | Profile | For |
 | --- | --- |
+| `default` | The standard settings (same as no profile) |
 | `precise` | Small buttons: steadier cursor |
 | `fast` | Big screens: less hand travel |
 | `trackpad` | Relative cursor, lift the hand to re-centre |
