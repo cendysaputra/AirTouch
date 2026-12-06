@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +44,18 @@ def default_cache_dir() -> Path:
     return base / "airtouch"
 
 
+def is_model_file(path: Path) -> bool:
+    """True if ``path`` looks like a MediaPipe ``.task`` bundle (a zip archive).
+
+    Catches the usual broken downloads: an HTML login page from a hotel or
+    office Wi-Fi portal, or a file cut short when the connection dropped.
+    """
+    try:
+        return path.is_file() and zipfile.is_zipfile(path)
+    except OSError:
+        return False
+
+
 def ensure_model(model_path: str = "", url: str = MODEL_URL, log: LogFn | None = None) -> Path:
     """Return a path to the hand model, downloading it if needed."""
     log = log or _logger.info
@@ -50,11 +63,20 @@ def ensure_model(model_path: str = "", url: str = MODEL_URL, log: LogFn | None =
         path = Path(model_path).expanduser()
         if not path.is_file():
             raise FileNotFoundError(f"Model file not found: {path}")
+        if not is_model_file(path):
+            raise ValueError(
+                f"{path} is not a MediaPipe hand model. Download hand_landmarker.task from\n"
+                f"  {url}\n"
+                "or leave out --model to let AirTouch download it."
+            )
         return path
 
     path = default_cache_dir() / MODEL_FILENAME
-    if path.is_file() and path.stat().st_size > 0:
+    if is_model_file(path):
         return path
+    if path.exists():
+        log(f"The cached hand model at {path} is damaged, downloading it again.")
+        path.unlink()
 
     path.parent.mkdir(parents=True, exist_ok=True)
     log(f"Downloading hand model (about 8 MB) to {path} ...")
@@ -65,6 +87,10 @@ def ensure_model(model_path: str = "", url: str = MODEL_URL, log: LogFn | None =
             shutil.copyfileobj(response, out)
         if os.path.getsize(tmp_name) == 0:
             raise OSError("downloaded file is empty")
+        if not zipfile.is_zipfile(tmp_name):
+            raise OSError(
+                "the download is not a model file (a Wi-Fi login page or a proxy may have answered instead)"
+            )
         os.replace(tmp_name, path)
     except Exception as exc:
         if os.path.exists(tmp_name):
