@@ -2,7 +2,13 @@ import pytest
 
 from airtouch.app import ActionRunner, build_parser, config_from_args, main
 from airtouch.config import Config
-from airtouch.controller import DryRunController, adjust_keys, scroll_units_per_notch, swipe_hotkey
+from airtouch.controller import (
+    DryRunController,
+    adjust_keys,
+    scroll_units_per_notch,
+    swipe_hotkey,
+    vertical_swipe_hotkey,
+)
 from airtouch.filters import CursorMapper
 from airtouch.gestures import Click, HScroll, MouseDown, MouseUp, MoveCursor, PauseChanged, Scroll, Swipe
 
@@ -72,6 +78,27 @@ def test_runner_logs_pause():
 )
 def test_swipe_hotkeys(action, direction, platform, keys):
     assert swipe_hotkey(action, direction, platform) == keys
+
+
+@pytest.mark.parametrize(
+    "direction, platform, keys",
+    [
+        ("up", "windows", ("win", "tab")),
+        ("down", "windows", ("win", "d")),
+        ("up", "mac", ("ctrl", "up")),
+        ("down", "mac", ("ctrl", "down")),
+        ("up", "linux", ("winleft",)),
+        ("down", "linux", ("winleft", "d")),
+    ],
+)
+def test_vertical_swipe_hotkeys(direction, platform, keys):
+    assert vertical_swipe_hotkey(direction, platform) == keys
+
+
+def test_runner_sends_vertical_swipes():
+    runner, controller = make_runner()
+    runner.run([Swipe("up")], 0.0)
+    assert controller.events[-1][0] == "hotkey"
 
 
 def test_swipe_hotkey_rejects_unknown_values():
