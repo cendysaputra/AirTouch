@@ -56,6 +56,10 @@ class Config:
     cursor_deadzone_px: int = 2
 
     # --- Pose detection -----------------------------------------------------
+    # Ignore hands smaller than this (wrist to middle knuckle, as a fraction of
+    # the frame height), e.g. people walking by in the background. 0 = off;
+    # 0.08 suits someone sitting at a laptop.
+    min_hand_size: float = 0.0
     # A finger counts as extended when wrist->tip is this many times longer
     # than wrist->middle joint.
     finger_extend_ratio: float = 1.15
@@ -143,6 +147,7 @@ class Config:
         check(self.smoothing_beta >= 0, "smoothing_beta must be 0 or more")
         check(self.smoothing_d_cutoff > 0, "smoothing_d_cutoff must be positive")
         check(self.cursor_deadzone_px >= 0, "cursor_deadzone_px must be 0 or more")
+        check(0.0 <= self.min_hand_size < 0.5, "min_hand_size must be 0..0.5")
         check(self.finger_extend_ratio > 1.0, "finger_extend_ratio must be above 1.0")
         check(self.pose_stable_frames >= 1, "pose_stable_frames must be 1 or more")
         check(self.pinch_threshold > 0, "pinch_threshold must be positive")
