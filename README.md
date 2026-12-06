@@ -1,15 +1,22 @@
 # AirTouch
 
+[![CI](https://github.com/cendysaputra/AirTouch/actions/workflows/ci.yml/badge.svg)](https://github.com/cendysaputra/AirTouch/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Control your PC or laptop with hand gestures, using only your webcam.
 
 AirTouch tracks 21 points on your hand with MediaPipe, recognises a small set of
 gestures, and turns them into real mouse and keyboard input: move the cursor,
-click, drag, right click, scroll, switch tabs, and pause, all without touching
-anything.
+click, drag, right click, scroll in both directions, zoom, switch tabs, apps
+and desktops, and pause, all without touching anything.
 
-> Status: first version (v0.1.0). The gesture logic is covered by 86 unit tests
-> and the full pipeline has been run on recorded images, but it still needs
-> tuning on real webcams. See [plan.md](plan.md) for the roadmap.
+> Status: v0.2.0. The gesture logic is covered by 209 unit tests and the full
+> pipeline has been run on recorded images, but it still needs tuning on real
+> webcams. See [plan.md](plan.md) for the roadmap.
+
+Documentation: [gestures](docs/gestures.md) · [configuration](docs/configuration.md) ·
+[tuning](docs/tuning.md) · [troubleshooting](docs/troubleshooting.md) ·
+[architecture](docs/architecture.md)
 
 ## Gestures
 
@@ -19,9 +26,14 @@ anything.
 | 🤏 Pinch | Tap thumb tip to index tip | Left click |
 | 🤏 Pinch and hold | Hold thumb and index together, then move | Drag and drop |
 | 🖖 Thumb + middle | Tap thumb tip to middle fingertip, index folded | Right click |
-| ✌️ Two fingers | Index + middle up, move the hand up or down | Scroll |
+| ✌️ Two fingers | Index + middle up, move the hand up/down or sideways | Scroll vertically / horizontally |
+| 🤟 Three fingers | Index + middle + ring up, raise or lower the hand | Zoom in / out (or volume) |
 | 🖐️ Palm swipe | Open palm, swipe left or right | Previous / next tab |
+| 🖐️ Palm swipe up / down | Open palm, swipe up or down | Task View / show desktop (Mission Control on macOS) |
 | ✊ Fist hold | Make a fist for about 1 second | Pause / resume |
+| ☝️ Hold still | Optional (`--profile accessible`) | Dwell click, no pinch needed |
+
+All the details are in [docs/gestures.md](docs/gestures.md).
 
 Tips:
 
@@ -86,7 +98,12 @@ python -m airtouch --no-preview       # run without the preview window
 python -m airtouch --swipe app        # palm swipe switches apps instead of tabs
 python -m airtouch --margin 0.2       # bigger margin = less hand movement for the same cursor travel
 python -m airtouch --smoothing 0.6    # lower = smoother cursor, higher = snappier
+python -m airtouch --profile trackpad  # cursor moves like a trackpad (see profiles below)
+python -m airtouch --hand right       # only follow your right hand
+python -m airtouch --max-fps 20       # lighter on CPU and battery
+python -m airtouch --list-cameras     # show which webcams work
 python -m airtouch --config my.json   # load settings from a JSON file
+python -m airtouch --show-config      # print the final settings
 python -m airtouch --save-config my.json  # write all current settings to a JSON file and exit
 python -m airtouch --help
 ```
@@ -104,8 +121,20 @@ fail-safe triggers and AirTouch pauses itself. In `--no-preview` mode, press
 
 ## Configuration
 
-Every setting lives in `airtouch/config.py`. Save the defaults to a file, edit
-what you need, and load it back:
+Start from a profile if one fits:
+
+| Profile | For |
+| --- | --- |
+| `precise` | Small buttons: steadier cursor |
+| `fast` | Big screens: less hand travel |
+| `trackpad` | Relative cursor, lift the hand to re-centre |
+| `accessible` | Dwell click instead of pinching, fewer gestures |
+| `laptop` | 20 fps cap, ignores people in the background |
+
+Every setting lives in `airtouch/config.py` and is listed in
+[docs/configuration.md](docs/configuration.md). Save the defaults to a file,
+edit what you need, and load it back. A config file only needs the settings you
+change:
 
 ```bash
 python -m airtouch --save-config airtouch.json
@@ -131,6 +160,11 @@ The settings you're most likely to tune:
 | `swipe_action` | `"tab"` | `"tab"`, `"app"` or `"desktop"` |
 | `swipe_distance` | `0.18` | How far (fraction of frame width) a swipe must travel |
 | `pause_hold_seconds` | `1.0` | How long to hold a fist to pause / resume |
+| `cursor_mode` | `"absolute"` | `"relative"` makes the hand work like a trackpad |
+| `hand` | `"any"` | `"left"` or `"right"` to follow only one hand |
+| `max_fps` | `30.0` | Frame cap to save CPU. `0` = no limit |
+
+[docs/tuning.md](docs/tuning.md) explains which knob fixes which symptom.
 
 ## How it works
 
@@ -150,16 +184,25 @@ Project layout:
 
 ```
 airtouch/
-  app.py           command line + main loop
-  config.py        settings, JSON load/save, validation
-  controller.py    pyautogui and dry-run controllers, per-OS hotkeys
-  filters.py       One Euro filter and cursor mapping
-  gestures.py      gesture engine (pose, pinch, drag, scroll, swipe, pause)
-  hand_tracker.py  MediaPipe wrapper and model download
-  landmarks.py     landmark indices and geometry helpers
-  overlay.py       preview drawing
-tests/             unit tests with synthetic hands (no webcam needed)
+  app.py              command line + main loop
+  camera.py           webcam with auto-reconnect, camera listing
+  config.py           settings, JSON load/save, validation
+  controller.py       pyautogui and dry-run controllers, per-OS hotkeys
+  filters.py          One Euro filter, absolute and relative cursor mapping
+  gestures.py         gesture engine (pose, pinch, drag, scroll, zoom, swipe, pause, dwell)
+  hand_tracker.py     MediaPipe wrapper, model download, hand selection
+  landmarks.py        landmark indices and geometry helpers
+  overlay.py          preview drawing
+  platform_checks.py  Wayland / macOS permission warnings
+  profiles.py         built-in presets
+  stats.py            session summary
+  timing.py           FPS counter and frame limiter
+docs/                 user and developer documentation
+scripts/benchmark.py  speed of the gesture logic, no camera needed
+tests/                unit tests with synthetic hands (no webcam needed)
 ```
+
+More in [docs/architecture.md](docs/architecture.md).
 
 ## Development
 
@@ -169,6 +212,16 @@ The tests use synthetic hands, so they need neither a webcam nor MediaPipe:
 pip install pytest
 python -m pytest
 ```
+
+For linting, type checks and the pre-commit hooks:
+
+```bash
+pip install -r requirements-dev.txt
+make check        # ruff + mypy + pytest
+python scripts/benchmark.py
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Troubleshooting
 
@@ -182,6 +235,9 @@ python -m pytest
 | Nothing happens on macOS | Grant Accessibility permission to your terminal and restart it |
 | Nothing happens on Linux | Switch to an X11 session |
 | Model download fails | Download `hand_landmarker.task` manually (URL in `airtouch/hand_tracker.py`) and pass `--model path/to/hand_landmarker.task` |
+| Someone else's hand takes over | `--hand right` (or `left`), or `--profile laptop` |
+
+More fixes in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## License
 
