@@ -23,6 +23,7 @@ POSE_LABELS = {
     Pose.NONE: "No gesture",
     Pose.POINT: "Point: move",
     Pose.SCROLL: "Two fingers: scroll",
+    Pose.THREE: "Three fingers: adjust",
     Pose.PALM: "Palm: swipe",
     Pose.FIST: "Fist: hold to pause",
 }
@@ -65,6 +66,11 @@ def draw_hand(frame, hand: Sequence[Sequence[float]], snapshot: GestureSnapshot)
     # Cursor anchor
     if snapshot.pose == Pose.POINT and not snapshot.cursor_frozen:
         cv2.circle(frame, index, 12, CYAN, 2, cv2.LINE_AA)
+
+    # Dwell click progress: an arc that closes around the fingertip.
+    if snapshot.dwell_progress > 0:
+        sweep = int(360 * min(1.0, snapshot.dwell_progress))
+        cv2.ellipse(frame, index, (18, 18), -90, 0, sweep, YELLOW, 3, cv2.LINE_AA)
 
 
 def draw_region(frame, region: tuple[float, float, float, float], paused: bool) -> None:
