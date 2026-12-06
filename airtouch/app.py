@@ -7,6 +7,7 @@ import json
 import sys
 import time
 from collections.abc import Callable, Sequence
+from typing import Any
 
 from airtouch import __version__
 from airtouch.camera import Camera, CameraError, list_cameras
@@ -200,117 +201,139 @@ class ActionRunner:
                 self.log("AirTouch paused." if action.paused else "AirTouch resumed.")
 
 
-def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
+def run(
+    cfg: Config,
+    dry_run: bool = False,
+    verbose: bool = False,
+    *,
+    controller: Controller | None = None,
+    tracker: Any = None,
+    camera: Any = None,
+) -> int:
+    """Run the capture loop until the user quits.
+
+    ``controller``, ``tracker`` and ``camera`` can be passed in (tests use
+    fakes); otherwise the real ones are created. Whatever was created is
+    always closed again, even when startup fails half way.
+    """
     import cv2
 
     from airtouch import overlay
     from airtouch.hand_tracker import HandTracker, select_hand
 
-    if not dry_run:
-        for warning in check_environment():
-            log.warning(f"Warning: {warning}")
-
-    controller: Controller = DryRunController(log_moves=verbose) if dry_run else PyAutoGuiController()
+    if controller is None:
+        if not dry_run:
+            for warning in check_environment():
+                log.warning(f"Warning: {warning}")
+        controller = DryRunController(log_moves=verbose) if dry_run else PyAutoGuiController()
 
     screen_w, screen_h = controller.screen_size()
     mapper = create_mapper(cfg, screen_w, screen_h)
     engine = GestureEngine(cfg)
     runner = ActionRunner(cfg, controller, mapper)
-
-    camera = create_camera(cfg)
-    tracker = HandTracker(
-        cfg.model_path,
-        cfg.min_detection_confidence,
-        cfg.min_presence_confidence,
-        cfg.min_tracking_confidence,
-        # Watching two hands lets us skip the one that isn't wanted.
-        num_hands=1 if cfg.hand == "any" else 2,
-    )
-
-    log.info(
-        f"AirTouch {__version__} running on screen {screen_w}x{screen_h}{' (dry run)' if dry_run else ''}."
-    )
-    if cfg.show_preview:
-        log.info("Preview window: p or space = pause, q or Esc = quit.")
-    else:
-        log.info("No preview window: press Ctrl+C here to quit. Hold a fist to pause.")
-    log.info("Emergency stop: push the real mouse into a screen corner.")
-
-    fps_counter = FpsCounter()
-    stats = SessionStats()
-    limiter = FrameLimiter(cfg.max_fps)
-    message, message_until = "", 0.0
-    window_seen = False
-    if cfg.show_preview:
-        cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
+    window_open = False
 
     try:
-        while True:
-            limiter.wait()
-            frame = camera.read()
-            if frame is None:
-                continue
+        if tracker is None:
+            tracker = HandTracker(
+                cfg.model_path,
+                cfg.min_detection_confidence,
+                cfg.min_presence_confidence,
+                cfg.min_tracking_confidence,
+                # Watching two hands lets us skip the one that isn't wanted.
+                num_hands=1 if cfg.hand == "any" else 2,
+            )
+        if camera is None:
+            camera = create_camera(cfg)
 
-            if cfg.mirror:
-                frame = cv2.flip(frame, 1)
-            height, width = frame.shape[:2]
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            result = select_hand(tracker.process_all(rgb), cfg.hand, mirrored=cfg.mirror)
-            now = time.monotonic()
+        log.info(
+            f"AirTouch {__version__} running on screen {screen_w}x{screen_h}"
+            f"{' (dry run)' if dry_run else ''}."
+        )
+        if cfg.show_preview:
+            log.info("Preview window: p or space = pause, q or Esc = quit.")
+        else:
+            log.info("No preview window: press Ctrl+C here to quit. Hold a fist to pause.")
+        log.info("Emergency stop: push the real mouse into a screen corner.")
 
-            hand = result.landmarks if result else None
-            actions: list[Action] = engine.update(hand, now, width / float(height))
-            stats.record_frame(now, hand is not None)
-            stats.record_actions(actions)
-            try:
-                runner.run(actions, now)
-            except FailSafeTriggered:
-                # The real mouse is in a corner: release buttons and pause.
-                # The engine's actions are dropped on purpose, since any mouse
-                # call would trip the fail-safe again.
-                controller.release_all()
-                engine.set_paused(True)
-                runner.forget_position()
-                message = "Fail-safe: mouse hit a corner. Paused (fist or p to resume)."
-                message_until = now + 5.0
-                log.warning("Fail-safe triggered: AirTouch paused.")
+        fps_counter = FpsCounter()
+        stats = SessionStats()
+        limiter = FrameLimiter(cfg.max_fps)
+        message, message_until = "", 0.0
+        window_seen = False
+        if cfg.show_preview:
+            cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
+            window_open = True
 
-            for action in actions:
-                if isinstance(action, Swipe):
-                    target = cfg.swipe_action if action.direction in ("next", "previous") else ""
-                    message = f"Swipe: {action.direction} {target}".strip()
-                    message_until = now + MESSAGE_SECONDS
+        try:
+            while True:
+                limiter.wait()
+                frame = camera.read()
+                if frame is None:
+                    continue
 
-            fps = fps_counter.tick(now)
+                if cfg.mirror:
+                    frame = cv2.flip(frame, 1)
+                height, width = frame.shape[:2]
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                result = select_hand(tracker.process_all(rgb), cfg.hand, mirrored=cfg.mirror)
+                now = time.monotonic()
 
-            if not cfg.show_preview:
-                continue
+                hand = result.landmarks if result else None
+                actions: list[Action] = engine.update(hand, now, width / float(height))
+                stats.record_frame(now, hand is not None)
+                stats.record_actions(actions)
+                try:
+                    runner.run(actions, now)
+                except FailSafeTriggered:
+                    # The real mouse is in a corner: release buttons and pause.
+                    # The engine's actions are dropped on purpose, since any mouse
+                    # call would trip the fail-safe again.
+                    controller.release_all()
+                    engine.set_paused(True)
+                    runner.forget_position()
+                    message = "Fail-safe: mouse hit a corner. Paused (fist or p to resume)."
+                    message_until = now + 5.0
+                    log.warning("Fail-safe triggered: AirTouch paused.")
 
-            shown = message if now < message_until else ""
-            overlay.render(frame, hand, engine.snapshot, mapper.active_region, fps, shown)
-            cv2.imshow(WINDOW_NAME, frame)
-            key = cv2.waitKey(1) & 0xFF
-            if key in (ord("q"), 27):
-                break
-            if key in (ord("p"), ord(" ")):
-                runner.run(engine.toggle_pause(), now)
-            # Quit when the window is closed with its close button. Some
-            # OpenCV builds report 0 before the first paint, so only react
-            # after the window has been seen once.
-            visible = cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) >= 1
-            if visible:
-                window_seen = True
-            elif window_seen:
-                break
-    except KeyboardInterrupt:
-        pass
+                for action in actions:
+                    if isinstance(action, Swipe):
+                        target = cfg.swipe_action if action.direction in ("next", "previous") else ""
+                        message = f"Swipe: {action.direction} {target}".strip()
+                        message_until = now + MESSAGE_SECONDS
+
+                fps = fps_counter.tick(now)
+
+                if not cfg.show_preview:
+                    continue
+
+                shown = message if now < message_until else ""
+                overlay.render(frame, hand, engine.snapshot, mapper.active_region, fps, shown)
+                cv2.imshow(WINDOW_NAME, frame)
+                key = cv2.waitKey(1) & 0xFF
+                if key in (ord("q"), 27):
+                    break
+                if key in (ord("p"), ord(" ")):
+                    runner.run(engine.toggle_pause(), now)
+                # Quit when the window is closed with its close button. Some
+                # OpenCV builds report 0 before the first paint, so only react
+                # after the window has been seen once.
+                visible = cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) >= 1
+                if visible:
+                    window_seen = True
+                elif window_seen:
+                    break
+        except KeyboardInterrupt:
+            pass
+        log.info(stats.summary())
     finally:
         controller.release_all()
-        camera.release()
-        tracker.close()
-        if cfg.show_preview:
+        if camera is not None:
+            camera.release()
+        if tracker is not None:
+            tracker.close()
+        if window_open:
             cv2.destroyAllWindows()
-    log.info(stats.summary())
     log.info("AirTouch stopped.")
     return 0
 
