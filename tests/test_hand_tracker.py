@@ -1,4 +1,5 @@
 import io
+import zipfile
 
 import pytest
 
@@ -13,6 +14,14 @@ class FakeResponse(io.BytesIO):
         self.close()
 
 
+def model_bytes(payload: bytes = b"weights") -> bytes:
+    """A tiny stand-in for a .task bundle, which is a zip archive."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("hand_landmarks_detector.tflite", payload)
+    return buf.getvalue()
+
+
 @pytest.fixture
 def cache(monkeypatch, tmp_path):
     monkeypatch.setattr(ht, "default_cache_dir", lambda: tmp_path / "cache")
@@ -21,7 +30,7 @@ def cache(monkeypatch, tmp_path):
 
 def test_explicit_model_path_is_used(tmp_path):
     model = tmp_path / "my.task"
-    model.write_bytes(b"model")
+    model.write_bytes(model_bytes())
     assert ht.ensure_model(str(model)) == model
 
 
@@ -35,13 +44,13 @@ def test_downloads_once_and_caches(monkeypatch, cache):
 
     def fake_urlopen(url, timeout):
         calls.append(url)
-        return FakeResponse(b"x" * 100)
+        return FakeResponse(model_bytes())
 
     monkeypatch.setattr(ht.urllib.request, "urlopen", fake_urlopen)
     first = ht.ensure_model(log=lambda _: None)
     second = ht.ensure_model(log=lambda _: None)
     assert first == second == cache / ht.MODEL_FILENAME
-    assert first.read_bytes() == b"x" * 100
+    assert first.read_bytes() == model_bytes()
     assert calls == [ht.MODEL_URL]
 
 
@@ -60,6 +69,46 @@ def test_empty_download_is_rejected(monkeypatch, cache):
     with pytest.raises(RuntimeError):
         ht.ensure_model(log=lambda _: None)
     assert not (cache / ht.MODEL_FILENAME).exists()
+
+
+def test_explicit_model_that_is_not_a_model_is_explained(tmp_path):
+    bogus = tmp_path / "hand_landmarker.task"
+    bogus.write_text("<html>Sign in to the Wi-Fi</html>")
+    with pytest.raises(ValueError, match="not a MediaPipe hand model"):
+        ht.ensure_model(str(bogus))
+
+
+def test_damaged_cached_model_is_downloaded_again(monkeypatch, cache):
+    cache.mkdir(parents=True)
+    (cache / ht.MODEL_FILENAME).write_bytes(b"half a file")
+    monkeypatch.setattr(ht.urllib.request, "urlopen", lambda url, timeout: FakeResponse(model_bytes()))
+    messages = []
+    path = ht.ensure_model(log=messages.append)
+    assert ht.is_model_file(path)
+    assert any("damaged" in m for m in messages)
+
+
+def test_captive_portal_page_is_not_saved_as_the_model(monkeypatch, cache):
+    page = b"<html><body>Please log in to continue</body></html>"
+    monkeypatch.setattr(ht.urllib.request, "urlopen", lambda url, timeout: FakeResponse(page))
+    with pytest.raises(RuntimeError, match="login page"):
+        ht.ensure_model(log=lambda _: None)
+    assert not (cache / ht.MODEL_FILENAME).exists()
+    assert list(cache.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("platform", "advice"),
+    [("darwin", "Install Certificates.command"), ("linux", "system date")],
+)
+def test_certificate_errors_come_with_advice(monkeypatch, cache, platform, advice):
+    def ssl_failure(url, timeout):
+        raise OSError("<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed>")
+
+    monkeypatch.setattr(ht.urllib.request, "urlopen", ssl_failure)
+    monkeypatch.setattr(ht.sys, "platform", platform)
+    with pytest.raises(RuntimeError, match=advice):
+        ht.ensure_model(log=lambda _: None)
 
 
 @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
@@ -97,3 +146,45 @@ def test_select_hand_swaps_labels_without_mirroring():
 def test_select_hand_rejects_unknown_preference():
     with pytest.raises(ValueError):
         ht.select_hand([], "both")
+
+
+def test_tracker_loads_the_model_from_memory(monkeypatch, tmp_path):
+    """Paths like C:\\Users\\José\\... break MediaPipe's file loader on Windows."""
+    import sys
+    import types
+
+    model = tmp_path / "Jos\u00e9" / "hand_landmarker.task"
+    model.parent.mkdir()
+    model.write_bytes(model_bytes())
+    seen = {}
+
+    class BaseOptions:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+    class HandLandmarker:
+        @staticmethod
+        def create_from_options(options):
+            return HandLandmarker()
+
+        def close(self):
+            pass
+
+    vision = types.SimpleNamespace(
+        HandLandmarkerOptions=lambda **kw: kw,
+        RunningMode=types.SimpleNamespace(VIDEO="video"),
+        HandLandmarker=HandLandmarker,
+    )
+    modules = {
+        "mediapipe": types.ModuleType("mediapipe"),
+        "mediapipe.tasks": types.ModuleType("mediapipe.tasks"),
+        "mediapipe.tasks.python": types.SimpleNamespace(vision=vision),
+        "mediapipe.tasks.python.core": types.ModuleType("mediapipe.tasks.python.core"),
+        "mediapipe.tasks.python.core.base_options": types.SimpleNamespace(BaseOptions=BaseOptions),
+    }
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+    with ht.HandTracker(str(model)):
+        pass
+    assert seen == {"model_asset_buffer": model_bytes()}
