@@ -67,3 +67,33 @@ def test_default_cache_dir_per_platform(monkeypatch, platform):
     monkeypatch.setattr(ht.sys, "platform", platform)
     path = ht.default_cache_dir()
     assert path.name == "airtouch"
+
+
+def _result(label, scale=1.0):
+    from tests.synthetic import point
+
+    return ht.HandResult(point(scale=scale), label, 0.9)
+
+
+def test_select_hand_any_prefers_the_biggest_hand():
+    small, big = _result("Left", 0.5), _result("Right", 1.0)
+    assert ht.select_hand([small, big]) is big
+    assert ht.select_hand([]) is None
+
+
+def test_select_hand_by_label_on_mirrored_frames():
+    left, right = _result("Left"), _result("Right", 0.5)
+    assert ht.select_hand([left, right], "right") is right
+    assert ht.select_hand([left, right], "left") is left
+    assert ht.select_hand([left], "right") is None
+
+
+def test_select_hand_swaps_labels_without_mirroring():
+    left = _result("Left")
+    assert ht.select_hand([left], "right", mirrored=False) is left
+    assert ht.select_hand([left], "left", mirrored=False) is None
+
+
+def test_select_hand_rejects_unknown_preference():
+    with pytest.raises(ValueError):
+        ht.select_hand([], "both")
