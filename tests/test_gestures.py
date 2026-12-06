@@ -3,6 +3,7 @@ import pytest
 from airtouch import landmarks as lm
 from airtouch.config import Config
 from airtouch.gestures import (
+    Adjust,
     Click,
     GestureEngine,
     HScroll,
@@ -59,6 +60,7 @@ def clock() -> Clock:
     [
         (syn.point, Pose.POINT),
         (syn.two_fingers, Pose.SCROLL),
+        (syn.three_fingers, Pose.THREE),
         (syn.palm, Pose.PALM),
         (syn.fist, Pose.FIST),
         (syn.pinch_index, Pose.POINT),
@@ -255,6 +257,34 @@ def test_mostly_vertical_movement_only_scrolls_vertically(clock):
     actions = feed(engine, clock, syn.two_fingers(cx=0.55, cy=0.6), 30)
     assert of_type(actions, Scroll)
     assert not of_type(actions, HScroll)
+
+
+# --- Three fingers -------------------------------------------------------------
+
+
+def test_raising_three_fingers_adjusts_up_with_repeat(clock):
+    engine = GestureEngine(Config(three_finger_repeat_seconds=0.3))
+    feed(engine, clock, syn.three_fingers(cy=0.8), 4)
+    steps = of_type(feed(engine, clock, syn.three_fingers(cy=0.65), 30), Adjust)  # 1 second
+    assert steps and all(step.direction == 1 for step in steps)
+    assert 3 <= len(steps) <= 4
+
+
+def test_lowering_three_fingers_adjusts_down(clock):
+    engine = GestureEngine(Config())
+    feed(engine, clock, syn.three_fingers(cy=0.65), 4)
+    steps = of_type(feed(engine, clock, syn.three_fingers(cy=0.8), 10), Adjust)
+    assert steps and steps[0] == Adjust(-1)
+
+
+def test_three_finger_deadzone_and_disable(clock):
+    engine = GestureEngine(Config(three_finger_deadzone=0.06))
+    feed(engine, clock, syn.three_fingers(cy=0.8), 4)
+    assert not of_type(feed(engine, clock, syn.three_fingers(cy=0.77), 20), Adjust)
+
+    engine = GestureEngine(Config(three_finger_enabled=False))
+    feed(engine, clock, syn.three_fingers(cy=0.8), 4)
+    assert not of_type(feed(engine, clock, syn.three_fingers(cy=0.6), 20), Adjust)
 
 
 # --- Swipe --------------------------------------------------------------------
