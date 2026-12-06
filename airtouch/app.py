@@ -209,6 +209,7 @@ def run(
     controller: Controller | None = None,
     tracker: Any = None,
     camera: Any = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> int:
     """Run the capture loop until the user quits.
 
@@ -270,6 +271,14 @@ def run(
                 limiter.wait()
                 frame = camera.read()
                 if frame is None:
+                    # No frame (camera hiccup or reconnect): tell the engine the
+                    # hand is gone, so a drag can't stay pressed while the
+                    # camera is away.
+                    now = clock()
+                    try:
+                        runner.run(engine.update(None, now), now)
+                    except FailSafeTriggered:
+                        controller.release_all()
                     continue
 
                 if cfg.mirror:
@@ -277,7 +286,7 @@ def run(
                 height, width = frame.shape[:2]
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 result = select_hand(tracker.process_all(rgb), cfg.hand, mirrored=cfg.mirror)
-                now = time.monotonic()
+                now = clock()
 
                 hand = result.landmarks if result else None
                 actions: list[Action] = engine.update(hand, now, width / float(height))
