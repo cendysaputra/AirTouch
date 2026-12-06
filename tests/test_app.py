@@ -1,0 +1,109 @@
+import pytest
+
+from airtouch.app import ActionRunner, build_parser, config_from_args, main
+from airtouch.config import Config
+from airtouch.controller import DryRunController, scroll_units_per_notch, swipe_hotkey
+from airtouch.filters import CursorMapper
+from airtouch.gestures import Click, MouseDown, MouseUp, MoveCursor, PauseChanged, Scroll, Swipe
+
+
+def make_runner(cfg=None):
+    cfg = cfg or Config()
+    controller = DryRunController(screen=(1000, 800), log=lambda _: None)
+    mapper = CursorMapper(1000, 800, margin=0.0, min_cutoff=1000.0, beta=0.0, deadzone_px=0)
+    return ActionRunner(cfg, controller, mapper, log=lambda _: None), controller
+
+
+def test_runner_applies_every_action():
+    runner, controller = make_runner(Config(swipe_action="tab"))
+    runner.run(
+        [
+            MoveCursor(0.5, 0.5, reset=True),
+            Click("left"),
+            MouseDown("left"),
+            MouseUp("left"),
+            Scroll(3),
+            Swipe("next"),
+            Click("right"),
+        ],
+        t=1.0,
+    )
+    assert controller.events == [
+        ("move", 500, 400),
+        ("click", "left"),
+        ("down", "left"),
+        ("up", "left"),
+        ("scroll", 3),
+        ("hotkey", ("ctrl", "tab")),
+        ("click", "right"),
+    ]
+
+
+def test_runner_skips_repeated_positions():
+    runner, controller = make_runner()
+    runner.run([MoveCursor(0.5, 0.5, reset=True)], 1.0)
+    runner.run([MoveCursor(0.5, 0.5)], 1.1)
+    assert [e for e in controller.events if e[0] == "move"] == [("move", 500, 400)]
+
+
+def test_runner_logs_pause():
+    messages = []
+    controller = DryRunController(log=lambda _: None)
+    mapper = CursorMapper(1920, 1080)
+    runner = ActionRunner(Config(), controller, mapper, log=messages.append)
+    runner.run([PauseChanged(True)], 0.0)
+    assert messages == ["AirTouch paused."]
+
+
+@pytest.mark.parametrize(
+    "action, direction, platform, keys",
+    [
+        ("tab", "next", "windows", ("ctrl", "tab")),
+        ("tab", "previous", "mac", ("ctrl", "shift", "tab")),
+        ("app", "next", "windows", ("alt", "tab")),
+        ("app", "next", "mac", ("command", "tab")),
+        ("app", "previous", "linux", ("alt", "shift", "tab")),
+        ("desktop", "next", "windows", ("ctrl", "win", "right")),
+        ("desktop", "previous", "mac", ("ctrl", "left")),
+        ("desktop", "next", "linux", ("ctrl", "alt", "right")),
+    ],
+)
+def test_swipe_hotkeys(action, direction, platform, keys):
+    assert swipe_hotkey(action, direction, platform) == keys
+
+
+def test_swipe_hotkey_rejects_unknown_values():
+    with pytest.raises(ValueError):
+        swipe_hotkey("window", "next", "linux")
+    with pytest.raises(ValueError):
+        swipe_hotkey("tab", "up", "linux")
+
+
+def test_scroll_units():
+    assert scroll_units_per_notch("windows") == 120
+    assert scroll_units_per_notch("mac") == 1
+    assert scroll_units_per_notch("linux") == 1
+
+
+def test_cli_flags_override_config(tmp_path):
+    path = Config(camera_index=3, swipe_action="app").save(tmp_path / "c.json")
+    args = build_parser().parse_args(
+        ["--config", str(path), "--camera", "1", "--no-preview", "--margin", "0.2", "--invert-scroll"]
+    )
+    cfg = config_from_args(args)
+    assert cfg.camera_index == 1
+    assert cfg.swipe_action == "app"  # kept from the file
+    assert cfg.show_preview is False
+    assert cfg.active_region_margin == 0.2
+    assert cfg.invert_scroll is True
+
+
+def test_save_config_command(tmp_path, capsys):
+    target = tmp_path / "out.json"
+    assert main(["--save-config", str(target), "--swipe", "desktop"]) == 0
+    assert Config.load(target).swipe_action == "desktop"
+
+
+def test_invalid_cli_value_returns_error(capsys):
+    assert main(["--margin", "0.9", "--save-config", "x.json"]) == 2
+    assert "active_region_margin" in capsys.readouterr().err
