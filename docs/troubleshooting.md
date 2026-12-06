@@ -47,4 +47,5 @@ the camera and mouse access one by one and says which part fails.
 | Model download fails | Download `hand_landmarker.task` from the URL in the error and pass `--model path/to/hand_landmarker.task` |
 | `CERTIFICATE_VERIFY_FAILED` on macOS | Run *Install Certificates.command* from the Python folder in Applications, then start AirTouch again |
 | "The cached hand model ... is damaged" | Nothing to do: AirTouch downloads it again. If that keeps failing, you are probably behind a Wi-Fi login page; sign in there first |
-| `ImportError: libEGL.so.1` (Linux) | `sudo apt install libegl1` |
+| `libEGL.so.1: cannot open shared object file` (Linux) | `sudo apt install libegl1 libgles2 libgl1` |
+| `DLL load failed` (Windows) | Install the latest Microsoft Visual C++ Redistributable (x64) |

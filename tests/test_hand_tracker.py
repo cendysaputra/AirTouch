@@ -188,3 +188,18 @@ def test_tracker_loads_the_model_from_memory(monkeypatch, tmp_path):
     with ht.HandTracker(str(model)):
         pass
     assert seen == {"model_asset_buffer": model_bytes()}
+
+
+@pytest.mark.parametrize(
+    ("error", "platform", "advice"),
+    [
+        ("libEGL.so.1: cannot open shared object file: No such file or directory", "linux", "libegl1"),
+        ("[WinError 126] The specified module could not be found", "win32", "Visual C++"),
+        ("something else", "darwin", "pip install -r requirements.txt"),
+    ],
+)
+def test_missing_system_library_is_explained(monkeypatch, error, platform, advice):
+    monkeypatch.setattr(ht.sys, "platform", platform)
+    message = ht.native_library_message(OSError(error))
+    assert error in message
+    assert advice in message

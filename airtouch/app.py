@@ -377,6 +377,12 @@ def import_error_message(exc: ImportError) -> str:
             f"The '{PACKAGES[top]}' package is not installed for this Python ({sys.executable}).\n"
             "Activate the AirTouch virtual environment and run: pip install -r requirements.txt"
         )
+    if "DLL load failed" in str(exc):
+        return (
+            f"A library AirTouch needs could not be loaded: {exc}\n"
+            "Install the latest Microsoft Visual C++ Redistributable (x64) from Microsoft, "
+            "then start AirTouch again."
+        )
     return (
         f"A library AirTouch needs could not be loaded: {exc}\n"
         "Reinstall with 'pip install -r requirements.txt'; docs/troubleshooting.md lists "

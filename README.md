@@ -80,7 +80,8 @@ pip install -r requirements.txt
   *System Settings → Privacy & Security* for both **Camera** and **Accessibility**,
   then restart the terminal.
 - **Linux:** log in with an X11 session. On Debian/Ubuntu you may also need
-  `sudo apt install python3-tk python3-dev`.
+  `sudo apt install python3-tk python3-dev libegl1 libgles2 libgl1`
+  (the last three are the OpenGL/EGL libraries MediaPipe loads).
 - **Windows:** nothing extra. If the camera opens slowly, try `--camera 1` or
   close other apps that use the webcam.
 
