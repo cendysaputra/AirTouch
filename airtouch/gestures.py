@@ -195,6 +195,9 @@ class GestureEngine:
 
         lm.validate(hand)
         cfg = self.config
+        if cfg.min_hand_size > 0 and lm.hand_size(hand, aspect) < cfg.min_hand_size:
+            # Too far away to be the user's hand.
+            return self._on_no_hand(t)
         self._last_seen_t = t
         dt = 0.0 if self._last_t is None else max(0.0, t - self._last_t)
         self._last_t = t
