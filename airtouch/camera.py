@@ -59,6 +59,7 @@ class Camera:
         self._sleep = sleep
         self._cap: Any = None
         self._failed_reads = 0
+        self._ever_opened = False
         self.reconnects = 0
 
     def open(self) -> Camera:
@@ -73,27 +74,39 @@ class Camera:
         _configure(cap, self.width, self.height)
         self._cap = cap
         self._failed_reads = 0
+        self._ever_opened = True
         return self
 
     def read(self) -> Any | None:
         """Return the next frame, or None if this read failed."""
         if self._cap is None:
-            self.open()
+            if not self._ever_opened:
+                self.open()  # first open: let a clear CameraError reach the user
+            else:
+                # A reconnect attempt failed earlier: keep retrying instead of crashing.
+                self._failed_read()
+                return None
         ok, frame = self._cap.read()
         if ok and frame is not None:
             self._failed_reads = 0
             return frame
+        self._failed_read()
+        return None
 
+    def _failed_read(self) -> None:
         self._failed_reads += 1
         if self._failed_reads >= self._reconnect_after:
             self._reconnect()
         else:
             self._sleep(0.01)
-        return None
 
     def _reconnect(self) -> None:
         if self.reconnects >= self._max_reconnects:
-            raise CameraError("The camera stopped sending frames.")
+            raise CameraError(
+                f"Camera {self.index} stopped sending frames and could not be reopened. Check that it "
+                "is still plugged in and not used by another app (Zoom, Teams, the browser), then "
+                "start AirTouch again."
+            )
         self.reconnects += 1
         log.warning(
             "Camera stopped sending frames, reconnecting (%d/%d)...", self.reconnects, self._max_reconnects
