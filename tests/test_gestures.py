@@ -190,6 +190,40 @@ def test_pinch_collapsing_into_fist_cancels_without_click(engine, clock):
     assert not of_type(actions, Click)
 
 
+# --- Dwell click ---------------------------------------------------------------
+
+
+def test_dwell_click_fires_once_per_stop(clock):
+    engine = GestureEngine(Config(dwell_click_enabled=True, dwell_seconds=1.0))
+    actions = feed(engine, clock, syn.point(cx=0.4), 45)  # 1.5 s still
+    assert of_type(actions, Click) == [Click("left")]
+    more = feed(engine, clock, syn.point(cx=0.4), 45)
+    assert not of_type(more, Click), "staying still doesn't click again"
+
+    feed(engine, clock, syn.point(cx=0.55), 3)  # move away
+    again = feed(engine, clock, syn.point(cx=0.55), 45)
+    assert of_type(again, Click) == [Click("left")]
+
+
+def test_dwell_progress_is_reported(clock):
+    engine = GestureEngine(Config(dwell_click_enabled=True, dwell_seconds=1.0))
+    feed(engine, clock, syn.point(), 15)
+    assert 0.2 < engine.snapshot.dwell_progress < 0.7
+
+
+def test_dwell_click_is_off_by_default(clock):
+    engine = GestureEngine(Config())
+    assert not of_type(feed(engine, clock, syn.point(), 90), Click)
+
+
+def test_moving_hand_never_dwell_clicks(clock):
+    engine = GestureEngine(Config(dwell_click_enabled=True, dwell_seconds=0.5))
+    actions = []
+    for i in range(90):
+        actions += engine.update(syn.point(cx=0.3 + 0.004 * i), clock.tick(), ASPECT)
+    assert not of_type(actions, Click)
+
+
 # --- Scroll -------------------------------------------------------------------
 
 
