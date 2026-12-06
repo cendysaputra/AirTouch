@@ -35,6 +35,7 @@ from airtouch.gestures import (
 )
 from airtouch.log import LEVELS, get_logger, setup_logging
 from airtouch.platform_checks import check_environment
+from airtouch.stats import SessionStats
 from airtouch.timing import FpsCounter, FrameLimiter
 
 log = get_logger()
@@ -226,6 +227,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
     log.info("Emergency stop: push the real mouse into a screen corner.")
 
     fps_counter = FpsCounter()
+    stats = SessionStats()
     limiter = FrameLimiter(cfg.max_fps)
     message, message_until = "", 0.0
     window_seen = False
@@ -248,6 +250,8 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
 
             hand = result.landmarks if result else None
             actions: list[Action] = engine.update(hand, now, width / float(height))
+            stats.record_frame(now, hand is not None)
+            stats.record_actions(actions)
             try:
                 runner.run(actions, now)
             except FailSafeTriggered:
@@ -296,6 +300,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
         tracker.close()
         if cfg.show_preview:
             cv2.destroyAllWindows()
+    log.info(stats.summary())
     log.info("AirTouch stopped.")
     return 0
 
