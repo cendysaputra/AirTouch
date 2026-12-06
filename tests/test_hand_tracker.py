@@ -132,3 +132,45 @@ def test_select_hand_swaps_labels_without_mirroring():
 def test_select_hand_rejects_unknown_preference():
     with pytest.raises(ValueError):
         ht.select_hand([], "both")
+
+
+def test_tracker_loads_the_model_from_memory(monkeypatch, tmp_path):
+    """Paths like C:\\Users\\José\\... break MediaPipe's file loader on Windows."""
+    import sys
+    import types
+
+    model = tmp_path / "Jos\u00e9" / "hand_landmarker.task"
+    model.parent.mkdir()
+    model.write_bytes(model_bytes())
+    seen = {}
+
+    class BaseOptions:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+    class HandLandmarker:
+        @staticmethod
+        def create_from_options(options):
+            return HandLandmarker()
+
+        def close(self):
+            pass
+
+    vision = types.SimpleNamespace(
+        HandLandmarkerOptions=lambda **kw: kw,
+        RunningMode=types.SimpleNamespace(VIDEO="video"),
+        HandLandmarker=HandLandmarker,
+    )
+    modules = {
+        "mediapipe": types.ModuleType("mediapipe"),
+        "mediapipe.tasks": types.ModuleType("mediapipe.tasks"),
+        "mediapipe.tasks.python": types.SimpleNamespace(vision=vision),
+        "mediapipe.tasks.python.core": types.ModuleType("mediapipe.tasks.python.core"),
+        "mediapipe.tasks.python.core.base_options": types.SimpleNamespace(BaseOptions=BaseOptions),
+    }
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+    with ht.HandTracker(str(model)):
+        pass
+    assert seen == {"model_asset_buffer": model_bytes()}

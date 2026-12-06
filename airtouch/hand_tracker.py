@@ -157,8 +157,10 @@ class HandTracker:
 
         self._mp = mp
         model = ensure_model(model_path, log=log)
+        # Hand MediaPipe the bytes rather than the path: its native loader can't
+        # open paths with non-ASCII characters on Windows (e.g. a user folder named José).
         options = vision.HandLandmarkerOptions(
-            base_options=BaseOptions(model_asset_path=str(model)),
+            base_options=BaseOptions(model_asset_buffer=model.read_bytes()),
             running_mode=vision.RunningMode.VIDEO,
             num_hands=max(1, int(num_hands)),
             min_hand_detection_confidence=min_detection_confidence,
