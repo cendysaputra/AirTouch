@@ -17,6 +17,7 @@ from airtouch.controller import (
     PyAutoGuiController,
     adjust_keys,
     swipe_hotkey,
+    vertical_swipe_hotkey,
 )
 from airtouch.filters import CursorMapper
 from airtouch.gestures import (
@@ -142,7 +143,10 @@ class ActionRunner:
             elif isinstance(action, Adjust):
                 self.controller.hotkey(adjust_keys(self.cfg.three_finger_action, action.direction))
             elif isinstance(action, Swipe):
-                self.controller.hotkey(swipe_hotkey(self.cfg.swipe_action, action.direction))
+                if action.direction in ("up", "down"):
+                    self.controller.hotkey(vertical_swipe_hotkey(action.direction))
+                else:
+                    self.controller.hotkey(swipe_hotkey(self.cfg.swipe_action, action.direction))
             elif isinstance(action, PauseChanged):
                 if action.paused:
                     self.controller.release_all()
@@ -230,7 +234,8 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
 
             for action in actions:
                 if isinstance(action, Swipe):
-                    message = f"Swipe: {action.direction} {cfg.swipe_action}"
+                    target = cfg.swipe_action if action.direction in ("next", "previous") else ""
+                    message = f"Swipe: {action.direction} {target}".strip()
                     message_until = now + MESSAGE_SECONDS
 
             dt = now - last_frame_t
