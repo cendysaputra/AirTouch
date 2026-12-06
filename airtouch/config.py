@@ -116,7 +116,9 @@ class Config:
     swipe_invert: bool = False
     # Palm swipe up = overview (Task View / Mission Control),
     # palm swipe down = show desktop / app windows.
-    swipe_vertical_enabled: bool = True
+    # Off by default: dropping an open hand to rest looks exactly like a swipe
+    # down and would hide every window.
+    swipe_vertical_enabled: bool = False
 
     # --- Three fingers (index + middle + ring) -----------------------------
     # Raise or lower the hand from where the pose started to zoom in/out
