@@ -16,7 +16,7 @@ and desktops, and pause, all without touching anything.
 
 Documentation: [gestures](docs/gestures.md) · [configuration](docs/configuration.md) ·
 [tuning](docs/tuning.md) · [troubleshooting](docs/troubleshooting.md) ·
-[architecture](docs/architecture.md)
+[architecture](docs/architecture.md) · [platforms](docs/platforms.md)
 
 ## Gestures
 
