@@ -379,7 +379,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
 
-    setup_logging(args.log_level, args.log_file)
+    try:
+        setup_logging(args.log_level, args.log_file)
+    except OSError as exc:
+        print(f"Can't write the log file {args.log_file}: {exc.strerror or exc}", file=sys.stderr)
+        return 2
 
     if args.list_cameras:
         cameras = list_cameras()
@@ -395,7 +399,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.save_config:
-        path = cfg.save(args.save_config)
+        try:
+            path = cfg.save(args.save_config)
+        except OSError as exc:
+            log.error(f"Can't save settings to {args.save_config}: {exc.strerror or exc}")
+            return 1
         log.info(f"Settings written to {path}")
         return 0
 

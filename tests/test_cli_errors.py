@@ -39,3 +39,17 @@ def test_ctrl_c_during_startup_exits_quietly(monkeypatch, capsys):
     monkeypatch.setattr(app, "run", fail_with(KeyboardInterrupt()))
     assert app.main(["--no-preview"]) == 130
     assert "stopped" in capsys.readouterr().err
+
+
+def test_unwritable_log_file_is_reported(tmp_path, capsys):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert app.main(["--log-file", str(blocker / "airtouch.log"), "--show-config"]) == 2
+    assert "Can't write the log file" in capsys.readouterr().err
+
+
+def test_unwritable_settings_file_is_reported(tmp_path, capsys):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert app.main(["--save-config", str(blocker / "settings.json")]) == 1
+    assert "Can't save settings" in capsys.readouterr().err
