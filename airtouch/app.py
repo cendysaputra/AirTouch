@@ -201,6 +201,16 @@ class ActionRunner:
                 self.log("AirTouch paused." if action.paused else "AirTouch resumed.")
 
 
+def create_controller(dry_run: bool, verbose: bool = False) -> Controller:
+    """The real mouse and keyboard, or a stand-in that logs what it would do.
+
+    Dry-run output goes through the AirTouch logger, so ``--log-file`` keeps it.
+    """
+    if dry_run:
+        return DryRunController(log=log.info, log_moves=verbose)
+    return PyAutoGuiController()
+
+
 def run(
     cfg: Config,
     dry_run: bool = False,
@@ -224,9 +234,9 @@ def run(
 
     if controller is None:
         if not dry_run:
-            for warning in check_environment():
+            for warning in check_environment(three_finger_action=cfg.three_finger_action):
                 log.warning(f"Warning: {warning}")
-        controller = DryRunController(log_moves=verbose) if dry_run else PyAutoGuiController()
+        controller = create_controller(dry_run, verbose)
 
     screen_w, screen_h = controller.screen_size()
     mapper = create_mapper(cfg, screen_w, screen_h)
