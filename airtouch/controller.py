@@ -82,6 +82,9 @@ class Controller:
     def scroll(self, notches: int) -> None:
         raise NotImplementedError
 
+    def hscroll(self, notches: int) -> None:
+        raise NotImplementedError
+
     def hotkey(self, keys: Hotkey) -> None:
         raise NotImplementedError
 
@@ -144,6 +147,10 @@ class PyAutoGuiController(Controller):
         if notches:
             self._guard(lambda: self._pg.scroll(int(notches) * self._units, _pause=False))
 
+    def hscroll(self, notches: int) -> None:
+        if notches:
+            self._guard(lambda: self._pg.hscroll(int(notches) * self._units, _pause=False))
+
     def hotkey(self, keys: Hotkey) -> None:
         self._guard(lambda: self._pg.hotkey(*keys, interval=0.02, _pause=False))
 
@@ -192,6 +199,10 @@ class DryRunController(Controller):
     def scroll(self, notches: int) -> None:
         self.events.append(("scroll", notches))
         self._log(f"[dry-run] scroll {'up' if notches > 0 else 'down'} {abs(notches)}")
+
+    def hscroll(self, notches: int) -> None:
+        self.events.append(("hscroll", notches))
+        self._log(f"[dry-run] scroll {'right' if notches > 0 else 'left'} {abs(notches)}")
 
     def hotkey(self, keys: Hotkey) -> None:
         self.events.append(("hotkey", keys))
