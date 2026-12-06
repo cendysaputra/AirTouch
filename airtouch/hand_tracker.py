@@ -56,6 +56,22 @@ def is_model_file(path: Path) -> bool:
         return False
 
 
+def _certificate_hint(exc: BaseException) -> str:
+    """Extra advice when Python can't check HTTPS certificates.
+
+    Python from python.org on macOS ships without root certificates until
+    "Install Certificates.command" has been run, so every download fails.
+    """
+    if "CERTIFICATE_VERIFY_FAILED" not in str(exc):
+        return ""
+    if sys.platform == "darwin":
+        return (
+            "Python can't verify HTTPS certificates. Open the Python folder in Applications\n"
+            "and double-click 'Install Certificates.command', then try again.\n"
+        )
+    return "Python can't verify HTTPS certificates. Check the system date and any proxy settings.\n"
+
+
 def ensure_model(model_path: str = "", url: str = MODEL_URL, log: LogFn | None = None) -> Path:
     """Return a path to the hand model, downloading it if needed."""
     log = log or _logger.info
@@ -99,6 +115,7 @@ def ensure_model(model_path: str = "", url: str = MODEL_URL, log: LogFn | None =
             "Could not download the hand model. Download it manually from\n"
             f"  {url}\n"
             "and run AirTouch with --model path/to/hand_landmarker.task\n"
+            f"{_certificate_hint(exc)}"
             f"Details: {exc}"
         ) from exc
     log("Model ready.")

@@ -97,6 +97,20 @@ def test_captive_portal_page_is_not_saved_as_the_model(monkeypatch, cache):
     assert list(cache.iterdir()) == []
 
 
+@pytest.mark.parametrize(
+    ("platform", "advice"),
+    [("darwin", "Install Certificates.command"), ("linux", "system date")],
+)
+def test_certificate_errors_come_with_advice(monkeypatch, cache, platform, advice):
+    def ssl_failure(url, timeout):
+        raise OSError("<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed>")
+
+    monkeypatch.setattr(ht.urllib.request, "urlopen", ssl_failure)
+    monkeypatch.setattr(ht.sys, "platform", platform)
+    with pytest.raises(RuntimeError, match=advice):
+        ht.ensure_model(log=lambda _: None)
+
+
 @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
 def test_default_cache_dir_per_platform(monkeypatch, platform):
     monkeypatch.setattr(ht.sys, "platform", platform)
