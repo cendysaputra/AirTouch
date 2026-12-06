@@ -47,6 +47,8 @@ Tips:
 
 - Python 3.10 or newer, in a version that has MediaPipe wheels
   (check [mediapipe on PyPI](https://pypi.org/project/mediapipe/) if `pip install` fails).
+  Intel Macs need Python 3.10–3.12: newer MediaPipe releases only ship Apple Silicon wheels,
+  so pip falls back to MediaPipe 0.10.21 there.
 - A webcam.
 - Windows 10/11, macOS 12+, or Linux with an **X11** session (Wayland blocks synthetic input).
 - Internet on the first run, to download the hand model (about 8 MB, cached afterwards).
@@ -61,6 +63,14 @@ python -m venv .venv
 .venv\Scripts\activate
 # macOS / Linux
 source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+If `import cv2` fails after the install, an older `opencv-python` is probably sitting next to
+MediaPipe's own `opencv-contrib-python`. Clean both out and reinstall:
+
+```bash
+pip uninstall -y opencv-python opencv-contrib-python
 pip install -r requirements.txt
 ```
 
