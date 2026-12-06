@@ -130,6 +130,25 @@ def ensure_model(model_path: str = "", url: str = MODEL_URL, log: LogFn | None =
     return path
 
 
+def native_library_message(exc: BaseException) -> str:
+    """Explain a system library that MediaPipe needs but can't load."""
+    text = str(exc)
+    if "libEGL" in text or "libGLES" in text or "libGL." in text:
+        hint = (
+            "MediaPipe needs the OpenGL/EGL system libraries. On Debian or Ubuntu run:\n"
+            "  sudo apt install libegl1 libgles2 libgl1\n"
+            "On Fedora: sudo dnf install mesa-libEGL mesa-libGLES"
+        )
+    elif sys.platform.startswith("win"):
+        hint = (
+            "Install the latest Microsoft Visual C++ Redistributable (x64) from Microsoft, "
+            "then start AirTouch again."
+        )
+    else:
+        hint = "Reinstall with 'pip install -r requirements.txt' and see docs/troubleshooting.md."
+    return f"MediaPipe could not load a system library: {text}\n{hint}"
+
+
 @dataclass
 class HandResult:
     landmarks: list[Point]  # 21 points, normalised image coordinates
@@ -176,12 +195,15 @@ class HandTracker:
         log: LogFn | None = None,
         num_hands: int = 1,
     ) -> None:
-        import mediapipe as mp
-        from mediapipe.tasks.python import vision
-        from mediapipe.tasks.python.core.base_options import BaseOptions
+        model = ensure_model(model_path, log=log)
+        try:
+            import mediapipe as mp
+            from mediapipe.tasks.python import vision
+            from mediapipe.tasks.python.core.base_options import BaseOptions
+        except OSError as exc:
+            raise RuntimeError(native_library_message(exc)) from exc
 
         self._mp = mp
-        model = ensure_model(model_path, log=log)
         # Hand MediaPipe the bytes rather than the path: its native loader can't
         # open paths with non-ASCII characters on Windows (e.g. a user folder named José).
         options = vision.HandLandmarkerOptions(
@@ -192,7 +214,10 @@ class HandTracker:
             min_hand_presence_confidence=min_presence_confidence,
             min_tracking_confidence=min_tracking_confidence,
         )
-        self._landmarker = vision.HandLandmarker.create_from_options(options)
+        try:
+            self._landmarker = vision.HandLandmarker.create_from_options(options)
+        except OSError as exc:
+            raise RuntimeError(native_library_message(exc)) from exc
         self._start = time.monotonic()
         self._last_ts = -1
 
