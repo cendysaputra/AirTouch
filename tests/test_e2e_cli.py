@@ -57,6 +57,14 @@ SESSION_ARGS = [
 ]
 
 
+class NoWait:
+    def __init__(self, max_fps: float) -> None:
+        self.max_fps = max_fps
+
+    def wait(self) -> None:
+        pass
+
+
 @pytest.fixture
 def session(monkeypatch, tmp_path):
     """Run ``airtouch --dry-run --no-preview <args>`` over SESSION."""
@@ -71,6 +79,12 @@ def session(monkeypatch, tmp_path):
             controllers.append(original(dry_run, verbose))
             return controllers[-1]
 
+        # Run on the fake camera's clock: 30 fps of scripted time, no real
+        # waiting. Real frame pacing (--max-fps, the laptop profile's 20 fps
+        # cap) would only make the tests slow.
+        original_run = app.run
+        monkeypatch.setattr(app, "run", lambda cfg, **kw: original_run(cfg, clock=camera.clock, **kw))
+        monkeypatch.setattr(app, "FrameLimiter", NoWait)
         monkeypatch.setattr(app, "create_camera", lambda cfg: camera)
         monkeypatch.setattr(hand_tracker, "HandTracker", lambda *a, **k: FakeTracker(camera, label))
         monkeypatch.setattr(app, "create_controller", create_controller)
