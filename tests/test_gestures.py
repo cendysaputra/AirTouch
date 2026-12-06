@@ -430,12 +430,15 @@ def _vertical_swipe(engine, clock, start, end, steps=8):
 
 
 def test_vertical_swipes(clock):
-    assert _vertical_swipe(GestureEngine(Config()), clock, 0.9, 0.6) == [Swipe("up")]
-    assert _vertical_swipe(GestureEngine(Config()), clock, 0.6, 0.9) == [Swipe("down")]
+    cfg = Config(swipe_vertical_enabled=True)
+    assert _vertical_swipe(GestureEngine(cfg), clock, 0.9, 0.6) == [Swipe("up")]
+    assert _vertical_swipe(GestureEngine(cfg), clock, 0.6, 0.9) == [Swipe("down")]
 
 
-def test_vertical_swipes_can_be_disabled(clock):
-    assert _vertical_swipe(GestureEngine(Config(swipe_vertical_enabled=False)), clock, 0.9, 0.6) == []
+def test_vertical_swipes_are_off_by_default(clock):
+    # Lowering an open hand to rest must not trigger "show desktop".
+    assert _vertical_swipe(GestureEngine(Config()), clock, 0.6, 0.9) == []
+    assert _vertical_swipe(GestureEngine(Config()), clock, 0.9, 0.6) == []
 
 
 def test_swipe_disabled(clock):
