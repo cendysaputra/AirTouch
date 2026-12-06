@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -35,6 +36,7 @@ from airtouch.gestures import (
 )
 from airtouch.log import LEVELS, get_logger, setup_logging
 from airtouch.platform_checks import check_environment
+from airtouch.profiles import apply_profile, profile_names
 from airtouch.stats import SessionStats
 from airtouch.timing import FpsCounter, FrameLimiter
 
@@ -51,6 +53,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"AirTouch {__version__}")
     parser.add_argument("--config", metavar="FILE", help="load settings from a JSON file")
+    parser.add_argument(
+        "--profile", choices=profile_names(), help="start from a preset (config file and flags still win)"
+    )
+    parser.add_argument(
+        "--show-config", action="store_true", help="print the final settings as JSON and exit"
+    )
     parser.add_argument(
         "--save-config", metavar="FILE", help="write the current settings to a JSON file and exit"
     )
@@ -89,7 +97,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def config_from_args(args: argparse.Namespace) -> Config:
-    cfg = Config.load(args.config) if args.config else Config()
+    cfg = apply_profile(Config(), args.profile) if args.profile else Config()
+    if args.config:
+        cfg = Config.load(args.config, base=cfg)
     return cfg.updated(
         camera_index=args.camera,
         frame_width=args.width,
@@ -322,6 +332,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         for info in cameras:
             log.info(f"Camera {info.index}: {info.width}x{info.height}")
+        return 0
+
+    if args.show_config:
+        print(json.dumps(cfg.to_dict(), indent=2))
         return 0
 
     if args.save_config:
