@@ -221,8 +221,9 @@ class Config:
         target.write_text(json.dumps(self.to_dict(), indent=2) + "\n", encoding="utf-8")
         return target
 
-    @classmethod
-    def load(cls, path: str | Path) -> Config:
+    @staticmethod
+    def read_file(path: str | Path) -> dict[str, Any]:
+        """Return the raw settings in a JSON file, without filling in defaults."""
         source = Path(path)
         try:
             data = json.loads(source.read_text(encoding="utf-8"))
@@ -230,6 +231,16 @@ class Config:
             raise ConfigError(f"Config file not found: {source}") from exc
         except json.JSONDecodeError as exc:
             raise ConfigError(f"Config file {source} is not valid JSON: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ConfigError(f"Config file {source} must contain a JSON object")
+        return data
+
+    @classmethod
+    def load(cls, path: str | Path, base: Config | None = None) -> Config:
+        """Load a file. Settings it leaves out come from ``base`` (or the defaults)."""
+        data = cls.read_file(path)
+        if base is not None:
+            data = {**base.to_dict(), **data}
         return cls.from_dict(data)
 
     def updated(self, **changes: Any) -> Config:
