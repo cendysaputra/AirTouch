@@ -43,6 +43,9 @@ airtouch = "airtouch.app:main"
 [tool.setuptools]
 packages = ["airtouch"]
 
+[tool.setuptools.package-data]
+airtouch = ["py.typed"]
+
 [tool.setuptools.dynamic]
 version = { attr = "airtouch.__version__" }
 
