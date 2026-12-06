@@ -72,6 +72,12 @@ class Config:
     # Keep a drag alive through short tracking dropouts.
     hand_lost_grace_seconds: float = 0.25
 
+    # --- Dwell click (accessibility) -----------------------------------------
+    # Hold the pointing finger still to click, for people who can't pinch.
+    dwell_click_enabled: bool = False
+    dwell_seconds: float = 1.2
+    dwell_radius: float = 0.015  # how still is "still", as a fraction of the frame
+
     # --- Scroll -------------------------------------------------------------
     scroll_mode: str = "joystick"
     scroll_speed: float = 60.0  # joystick: notches per second per unit offset
@@ -141,6 +147,8 @@ class Config:
         check(self.drag_hold_seconds > 0, "drag_hold_seconds must be positive")
         check(self.hand_lost_grace_seconds >= 0, "hand_lost_grace_seconds must be 0 or more")
         check(self.click_cooldown_seconds >= 0, "click_cooldown_seconds must be 0 or more")
+        check(self.dwell_seconds > 0, "dwell_seconds must be positive")
+        check(0.0 < self.dwell_radius < 0.2, "dwell_radius must be between 0 and 0.2")
         check(self.scroll_mode in SCROLL_MODES, f"scroll_mode must be one of {SCROLL_MODES}")
         check(self.scroll_speed > 0, "scroll_speed must be positive")
         check(self.scroll_drag_gain > 0, "scroll_drag_gain must be positive")
