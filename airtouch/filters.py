@@ -131,3 +131,69 @@ class CursorMapper:
                 return self._last
         self._last = (px, py)
         return self._last
+
+
+class RelativeCursorMapper(CursorMapper):
+    """Trackpad-style mapping: hand movement moves the cursor by a delta.
+
+    The cursor stays where it is when the hand appears (``reset``), so the hand
+    can be lifted and put back somewhere else to "re-centre", like lifting a
+    finger off a touchpad. ``gain`` scales movement: at 1.0, moving across the
+    whole active region moves the cursor across the whole screen.
+    """
+
+    def __init__(
+        self,
+        screen_width: int,
+        screen_height: int,
+        margin: float = 0.15,
+        shift_y: float = 0.0,
+        min_cutoff: float = 1.0,
+        beta: float = 8.0,
+        d_cutoff: float = 1.0,
+        deadzone_px: int = 2,
+        gain: float = 1.5,
+    ) -> None:
+        super().__init__(
+            screen_width, screen_height, margin, shift_y, min_cutoff, beta, d_cutoff, deadzone_px
+        )
+        if gain <= 0:
+            raise ValueError("gain must be positive")
+        self.gain = gain
+        self._pos = ((self.screen_width - 1) / 2.0, (self.screen_height - 1) / 2.0)
+        self._prev: tuple[float, float] | None = None
+
+    def reset(self) -> None:
+        # Forget the hand, but keep the cursor where it is.
+        self._fx.reset()
+        self._fy.reset()
+        self._prev = None
+
+    def set_position(self, x: float, y: float) -> None:
+        """Continue from ``(x, y)``, e.g. after the real mouse moved."""
+        self._pos = (float(x), float(y))
+        self._last = None
+
+    def map(self, x: float, y: float, t: float, reset: bool = False) -> tuple[int, int]:
+        if reset:
+            self.reset()
+        span = 1.0 - 2.0 * self.margin
+        fu = self._fx(x / span, t)
+        fv = self._fy(y / span, t)
+        if self._prev is not None:
+            du, dv = fu - self._prev[0], fv - self._prev[1]
+            nx = self._pos[0] + du * self.gain * (self.screen_width - 1)
+            ny = self._pos[1] + dv * self.gain * (self.screen_height - 1)
+            self._pos = (
+                min(max(nx, 1.0), self.screen_width - 2.0),
+                min(max(ny, 1.0), self.screen_height - 2.0),
+            )
+        self._prev = (fu, fv)
+
+        px, py = round(self._pos[0]), round(self._pos[1])
+        if self._last is not None and self.deadzone_px > 0:
+            lx, ly = self._last
+            if abs(px - lx) <= self.deadzone_px and abs(py - ly) <= self.deadzone_px:
+                return self._last
+        self._last = (px, py)
+        return self._last
