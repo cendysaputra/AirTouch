@@ -11,7 +11,8 @@ Gestures
 * pinch thumb + middle              -> right click on release
 * SCROLL (index + middle up)        -> scroll by moving the hand up/down (or sideways)
 * THREE  (index + middle + ring up) -> raise/lower the hand to zoom or change volume
-* PALM   (four fingers up) + swipe  -> previous / next tab, app or desktop
+* PALM   (four fingers up) + swipe  -> previous / next tab, app or desktop;
+                                       up = overview, down = show desktop
 * FIST   held                       -> pause / resume
 """
 
@@ -78,7 +79,7 @@ class Adjust:
 
 @dataclass(frozen=True)
 class Swipe:
-    direction: str  # "next" or "previous"
+    direction: str  # "next", "previous", "up" or "down"
 
 
 @dataclass(frozen=True)
@@ -475,6 +476,10 @@ class GestureEngine:
             self._swipe_ready_t = t + cfg.swipe_cooldown_seconds
             history.clear()
             return [Swipe(direction)]
+        if cfg.swipe_vertical_enabled and abs(dy) >= cfg.swipe_distance and abs(dy) > 2.0 * abs(dx):
+            self._swipe_ready_t = t + cfg.swipe_cooldown_seconds
+            history.clear()
+            return [Swipe("up" if dy < 0 else "down")]
         return []
 
 
