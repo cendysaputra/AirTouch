@@ -88,6 +88,9 @@ class Config:
     swipe_window_seconds: float = 0.35
     swipe_cooldown_seconds: float = 0.9
     swipe_invert: bool = False
+    # Palm swipe up = overview (Task View / Mission Control),
+    # palm swipe down = show desktop / app windows.
+    swipe_vertical_enabled: bool = True
 
     # --- Three fingers (index + middle + ring) -----------------------------
     # Raise or lower the hand from where the pose started to zoom in/out
