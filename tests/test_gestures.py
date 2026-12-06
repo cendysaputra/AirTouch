@@ -106,6 +106,19 @@ def test_point_moves_cursor_with_index_tip(engine, clock):
     assert all(not m.reset for m in moves[1:])
 
 
+def test_small_background_hands_are_ignored(clock):
+    engine = GestureEngine(Config(min_hand_size=0.1))
+    far = feed(engine, clock, syn.point(scale=0.3), 6)
+    assert not far
+    assert not engine.snapshot.hand_visible
+    near = feed(engine, clock, syn.point(), 6)
+    assert of_type(near, MoveCursor)
+
+
+def test_min_hand_size_is_off_by_default(engine, clock):
+    assert of_type(feed(engine, clock, syn.point(scale=0.3), 6), MoveCursor)
+
+
 def test_other_poses_do_not_move_cursor(engine, clock):
     for builder in (syn.two_fingers, syn.palm, syn.fist):
         e = GestureEngine(Config())
