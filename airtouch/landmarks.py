@@ -10,10 +10,10 @@ both axes.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence, Tuple
 
-Point = Tuple[float, float, float]
+Point = tuple[float, float, float]
 Landmarks = Sequence[Point]
 
 WRIST = 0
@@ -34,11 +34,26 @@ FINGERS = {
 }
 
 HAND_CONNECTIONS = (
-    (WRIST, THUMB_CMC), (THUMB_CMC, THUMB_MCP), (THUMB_MCP, THUMB_IP), (THUMB_IP, THUMB_TIP),
-    (WRIST, INDEX_MCP), (INDEX_MCP, INDEX_PIP), (INDEX_PIP, INDEX_DIP), (INDEX_DIP, INDEX_TIP),
-    (INDEX_MCP, MIDDLE_MCP), (MIDDLE_MCP, MIDDLE_PIP), (MIDDLE_PIP, MIDDLE_DIP), (MIDDLE_DIP, MIDDLE_TIP),
-    (MIDDLE_MCP, RING_MCP), (RING_MCP, RING_PIP), (RING_PIP, RING_DIP), (RING_DIP, RING_TIP),
-    (RING_MCP, PINKY_MCP), (WRIST, PINKY_MCP), (PINKY_MCP, PINKY_PIP), (PINKY_PIP, PINKY_DIP),
+    (WRIST, THUMB_CMC),
+    (THUMB_CMC, THUMB_MCP),
+    (THUMB_MCP, THUMB_IP),
+    (THUMB_IP, THUMB_TIP),
+    (WRIST, INDEX_MCP),
+    (INDEX_MCP, INDEX_PIP),
+    (INDEX_PIP, INDEX_DIP),
+    (INDEX_DIP, INDEX_TIP),
+    (INDEX_MCP, MIDDLE_MCP),
+    (MIDDLE_MCP, MIDDLE_PIP),
+    (MIDDLE_PIP, MIDDLE_DIP),
+    (MIDDLE_DIP, MIDDLE_TIP),
+    (MIDDLE_MCP, RING_MCP),
+    (RING_MCP, RING_PIP),
+    (RING_PIP, RING_DIP),
+    (RING_DIP, RING_TIP),
+    (RING_MCP, PINKY_MCP),
+    (WRIST, PINKY_MCP),
+    (PINKY_MCP, PINKY_PIP),
+    (PINKY_PIP, PINKY_DIP),
     (PINKY_DIP, PINKY_TIP),
 )
 
@@ -51,11 +66,11 @@ class FingerStates:
     ring: bool
     pinky: bool
 
-    def as_tuple(self) -> Tuple[bool, bool, bool, bool, bool]:
+    def as_tuple(self) -> tuple[bool, bool, bool, bool, bool]:
         return (self.thumb, self.index, self.middle, self.ring, self.pinky)
 
     @property
-    def long_fingers(self) -> Tuple[bool, bool, bool, bool]:
+    def long_fingers(self) -> tuple[bool, bool, bool, bool]:
         return (self.index, self.middle, self.ring, self.pinky)
 
 
@@ -118,7 +133,7 @@ def index_reach(landmarks: Landmarks, aspect: float = 1.0) -> float:
     return distance(wrist, landmarks[INDEX_TIP], aspect) / knuckle
 
 
-def palm_center(landmarks: Landmarks) -> Tuple[float, float]:
+def palm_center(landmarks: Landmarks) -> tuple[float, float]:
     """Average of the wrist and the four knuckles, in normalised image coordinates."""
     ids = (WRIST, INDEX_MCP, MIDDLE_MCP, RING_MCP, PINKY_MCP)
     x = sum(landmarks[i][0] for i in ids) / len(ids)
@@ -126,5 +141,5 @@ def palm_center(landmarks: Landmarks) -> Tuple[float, float]:
     return x, y
 
 
-def midpoint(a: Point, b: Point) -> Tuple[float, float]:
+def midpoint(a: Point, b: Point) -> tuple[float, float]:
     return (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
