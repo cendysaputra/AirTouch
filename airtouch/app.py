@@ -5,16 +5,16 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from airtouch import __version__
+from airtouch.camera import Camera, CameraError, list_cameras
 from airtouch.config import SCROLL_MODES, SWIPE_ACTIONS, Config, ConfigError
 from airtouch.controller import (
     Controller,
     DryRunController,
     FailSafeTriggered,
     PyAutoGuiController,
-    current_platform,
     swipe_hotkey,
 )
 from airtouch.filters import CursorMapper
@@ -29,6 +29,9 @@ from airtouch.gestures import (
     Scroll,
     Swipe,
 )
+from airtouch.log import LEVELS, get_logger, setup_logging
+
+log = get_logger()
 
 WINDOW_NAME = "AirTouch"
 MESSAGE_SECONDS = 2.5
@@ -45,6 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--save-config", metavar="FILE", help="write the current settings to a JSON file and exit"
     )
     parser.add_argument("--camera", type=int, metavar="N", help="webcam index (default 0)")
+    parser.add_argument("--list-cameras", action="store_true", help="list working webcams and exit")
     parser.add_argument("--width", type=int, help="camera frame width (default 640)")
     parser.add_argument("--height", type=int, help="camera frame height (default 480)")
     parser.add_argument(
@@ -62,6 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-swipe", action="store_true", help="disable palm swipes")
     parser.add_argument("--scroll-mode", choices=SCROLL_MODES, help="joystick or drag scrolling")
     parser.add_argument("--invert-scroll", action="store_true", help="flip the scroll direction")
+    parser.add_argument(
+        "--log-level", choices=LEVELS, default="info", help="how much to print (default info)"
+    )
+    parser.add_argument("--log-file", metavar="FILE", help="also write a timestamped log to this file")
     parser.add_argument(
         "--start-paused", action="store_true", help="start paused (make a fist or press p to resume)"
     )
@@ -87,32 +95,24 @@ def config_from_args(args: argparse.Namespace) -> Config:
     )
 
 
-def open_camera(cfg: Config):
-    import cv2
-
-    if current_platform() == "windows":
-        cap = cv2.VideoCapture(cfg.camera_index, cv2.CAP_DSHOW)  # opens much faster than MSMF
-    else:
-        cap = cv2.VideoCapture(cfg.camera_index)
-    if not cap.isOpened():
-        raise RuntimeError(
-            f"Cannot open camera {cfg.camera_index}. Try --camera 1, close other apps using "
-            "the webcam, and check the camera permission for your terminal."
-        )
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, cfg.frame_width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg.frame_height)
-    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-    return cap
+def create_camera(cfg: Config) -> Camera:
+    return Camera(cfg.camera_index, cfg.frame_width, cfg.frame_height).open()
 
 
 class ActionRunner:
     """Applies engine actions to a controller."""
 
-    def __init__(self, cfg: Config, controller: Controller, mapper: CursorMapper, log=print) -> None:
+    def __init__(
+        self,
+        cfg: Config,
+        controller: Controller,
+        mapper: CursorMapper,
+        log: Callable[[str], None] | None = None,
+    ) -> None:
         self.cfg = cfg
         self.controller = controller
         self.mapper = mapper
-        self.log = log
+        self.log = log or get_logger().info
         self._last_pos: tuple | None = None
 
     def forget_position(self) -> None:
@@ -164,7 +164,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
     engine = GestureEngine(cfg)
     runner = ActionRunner(cfg, controller, mapper)
 
-    cap = open_camera(cfg)
+    camera = create_camera(cfg)
     tracker = HandTracker(
         cfg.model_path,
         cfg.min_detection_confidence,
@@ -172,16 +172,17 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
         cfg.min_tracking_confidence,
     )
 
-    print(f"AirTouch {__version__} running on screen {screen_w}x{screen_h}{' (dry run)' if dry_run else ''}.")
+    log.info(
+        f"AirTouch {__version__} running on screen {screen_w}x{screen_h}{' (dry run)' if dry_run else ''}."
+    )
     if cfg.show_preview:
-        print("Preview window: p or space = pause, q or Esc = quit.")
+        log.info("Preview window: p or space = pause, q or Esc = quit.")
     else:
-        print("No preview window: press Ctrl+C here to quit. Hold a fist to pause.")
-    print("Emergency stop: push the real mouse into a screen corner.")
+        log.info("No preview window: press Ctrl+C here to quit. Hold a fist to pause.")
+    log.info("Emergency stop: push the real mouse into a screen corner.")
 
     fps = 0.0
     last_frame_t = time.monotonic()
-    failed_reads = 0
     message, message_until = "", 0.0
     window_seen = False
     if cfg.show_preview:
@@ -189,14 +190,9 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
 
     try:
         while True:
-            ok, frame = cap.read()
-            if not ok or frame is None:
-                failed_reads += 1
-                if failed_reads > 60:
-                    raise RuntimeError("The camera stopped sending frames.")
-                time.sleep(0.01)
+            frame = camera.read()
+            if frame is None:
                 continue
-            failed_reads = 0
 
             if cfg.mirror:
                 frame = cv2.flip(frame, 1)
@@ -218,7 +214,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
                 runner.forget_position()
                 message = "Fail-safe: mouse hit a corner. Paused (fist or p to resume)."
                 message_until = now + 5.0
-                print("Fail-safe triggered: AirTouch paused.")
+                log.warning("Fail-safe triggered: AirTouch paused.")
 
             for action in actions:
                 if isinstance(action, Swipe):
@@ -253,11 +249,11 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
         pass
     finally:
         controller.release_all()
-        cap.release()
+        camera.release()
         tracker.close()
         if cfg.show_preview:
             cv2.destroyAllWindows()
-    print("AirTouch stopped.")
+    log.info("AirTouch stopped.")
     return 0
 
 
@@ -269,15 +265,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
 
+    setup_logging(args.log_level, args.log_file)
+
+    if args.list_cameras:
+        cameras = list_cameras()
+        if not cameras:
+            log.info("No working camera found.")
+            return 1
+        for info in cameras:
+            log.info(f"Camera {info.index}: {info.width}x{info.height}")
+        return 0
+
     if args.save_config:
         path = cfg.save(args.save_config)
-        print(f"Settings written to {path}")
+        log.info(f"Settings written to {path}")
         return 0
 
     try:
         return run(cfg, dry_run=args.dry_run, verbose=args.verbose)
-    except (RuntimeError, FileNotFoundError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+    except (CameraError, RuntimeError, FileNotFoundError) as exc:
+        log.error(f"Error: {exc}")
         return 1
 
 
