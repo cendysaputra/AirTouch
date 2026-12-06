@@ -6,7 +6,9 @@ a JSON file, and the most common ones can be overridden on the command line.
 
 from __future__ import annotations
 
+import difflib
 import json
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,15 @@ HAND_PREFERENCES = ("any", "left", "right")
 
 class ConfigError(ValueError):
     """Raised when a configuration file or value is invalid."""
+
+
+def _with_suggestion(key: str, known: Iterable[str]) -> str:
+    """``"margn"`` -> ``"margn (did you mean active_margin?)"`` when a setting is close."""
+    names = list(known)
+    match = difflib.get_close_matches(key, names, n=1, cutoff=0.6)
+    if not match:
+        match = [name for name in names if str(key) in name.split("_")][:1]
+    return f"{key} (did you mean {match[0]}?)" if match else str(key)
 
 
 @dataclass
@@ -208,7 +219,7 @@ class Config:
         known = {f.name: f for f in fields(cls)}
         unknown = sorted(set(data) - set(known))
         if unknown:
-            raise ConfigError("Unknown setting(s): " + ", ".join(unknown))
+            raise ConfigError("Unknown setting(s): " + ", ".join(_with_suggestion(k, known) for k in unknown))
 
         values: dict[str, Any] = {}
         defaults = cls()

@@ -79,3 +79,18 @@ def test_saved_file_is_plain_json(tmp_path):
     path = Config().save(tmp_path / "c.json")
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["swipe_action"] == "tab"
+
+
+@pytest.mark.parametrize(
+    ("key", "suggestion"),
+    [("margin", "active_region_margin"), ("swipe_actoin", "swipe_action"), ("camera", "camera_index")],
+)
+def test_unknown_setting_suggests_the_closest_name(key, suggestion):
+    with pytest.raises(ConfigError, match=f"did you mean {suggestion}"):
+        Config.from_dict({key: 1})
+
+
+def test_unknown_setting_without_a_close_match_is_listed_plainly():
+    with pytest.raises(ConfigError) as info:
+        Config.from_dict({"zzz": 1})
+    assert "did you mean" not in str(info.value)
