@@ -1,0 +1,76 @@
+# Tuning guide
+
+Every webcam, room and hand is a little different. Start with a dry run so
+nothing on your computer is clicked while you experiment:
+
+```bash
+python -m airtouch --dry-run --log-level debug
+```
+
+Change one thing at a time, and keep what helps in a config file
+(`--save-config`, then edit it).
+
+## The cursor
+
+| Symptom | Try |
+| --- | --- |
+| Shaky when the hand is still | `smoothing_min_cutoff` 0.6, or `--profile precise` |
+| Feels late on quick moves | `smoothing_beta` 12, or `smoothing_min_cutoff` 1.5 |
+| Can't reach the screen edges | `active_region_margin` 0.2 to 0.25 |
+| Too sensitive, hard to hit small things | `active_region_margin` 0.1, or `cursor_mode` `"relative"` with `relative_gain` 1.0 |
+| Wrist leaves the frame when pointing at the taskbar | `active_region_shift_y` -0.12 |
+| Small "drift" while holding still | `cursor_deadzone_px` 3 or 4 |
+
+A rule of thumb for the One Euro filter: first set `smoothing_beta` to 0 and
+lower `smoothing_min_cutoff` until the still hand stops shaking. Then raise
+`smoothing_beta` until quick moves stop lagging.
+
+## Clicks
+
+The status bar in the preview shows the current pose and pinch state, and the
+pinch line turns cyan (cursor frozen), yellow (pinching) and orange (dragging).
+
+| Symptom | Try |
+| --- | --- |
+| Clicks when you didn't mean to | `pinch_threshold` 0.2, `pinch_min_frames` 3 |
+| Pinches are missed | `pinch_threshold` 0.3 and `pinch_release_threshold` 0.4 |
+| Click turns into a drag | `drag_hold_seconds` 0.6 |
+| Drag drops by itself | `hand_lost_grace_seconds` 0.4, better light |
+| Cursor jumps right before a click | `cursor_freeze_threshold` 0.5 |
+
+## Poses
+
+| Symptom | Try |
+| --- | --- |
+| Modes flicker | `pose_stable_frames` 4 or 5 |
+| Fingers count as up when bent | `finger_extend_ratio` 1.2 |
+| Fingers count as down when up | `finger_extend_ratio` 1.1 |
+| Someone behind you takes over | `hand` `"right"` (or `"left"`) and `min_hand_size` 0.08 |
+
+## Scroll and swipes
+
+| Symptom | Try |
+| --- | --- |
+| Scrolls too fast | `scroll_speed` 30, or `scroll_mode` `"drag"` |
+| Scrolls while holding still | `scroll_deadzone` 0.06 |
+| Swipes trigger by accident | `swipe_distance` 0.25, `swipe_window_seconds` 0.3 |
+| Swipes are missed | `swipe_distance` 0.14, `swipe_window_seconds` 0.45 |
+
+## Performance
+
+Hand tracking is the heavy part. If the fan spins up or the preview stutters:
+
+- `max_fps` 20 (or `--profile laptop`) roughly halves CPU use compared with an
+  uncapped 60 fps camera, and still feels smooth.
+- Keep `frame_width`/`frame_height` at 640x480. Higher resolutions cost CPU and
+  don't make tracking more accurate.
+- `--no-preview` saves the drawing and window work.
+- `python scripts/benchmark.py` measures how fast the gesture logic runs on
+  your machine, without a camera.
+
+## Light and camera
+
+- Light your hand from the front. A bright window behind you makes the hand
+  dark and tracking unstable.
+- Plain backgrounds help. So do sleeves that don't match your skin tone.
+- Keep the hand 40 to 80 cm from the camera, palm facing it.
