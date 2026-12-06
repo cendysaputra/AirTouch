@@ -61,3 +61,16 @@ def test_hand_selection_ignores_the_other_hand():
     assert ignored.events == []
     followed, _, _ = run_script(frames(syn.point(), 20), Config(hand="left"))
     assert followed.events
+
+
+def test_relative_cursor_stays_put_after_scrolling():
+    # Point, then scroll with two fingers while the hand drifts down, then point
+    # again: the cursor must continue from where it was, not jump.
+    script = (
+        frames(syn.point(cy=0.6), 10)
+        + [syn.two_fingers(cy=0.6 + i * 0.01) for i in range(15)]
+        + frames(syn.point(cy=0.75), 10)
+    )
+    controller, _, _ = run_script(script, Config(cursor_mode="relative"))
+    ys = [y for _, y in moves(controller)]
+    assert max(ys) - min(ys) < 40
