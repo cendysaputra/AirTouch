@@ -4,7 +4,7 @@ from airtouch.app import ActionRunner, build_parser, config_from_args, main
 from airtouch.config import Config
 from airtouch.controller import DryRunController, scroll_units_per_notch, swipe_hotkey
 from airtouch.filters import CursorMapper
-from airtouch.gestures import Click, MouseDown, MouseUp, MoveCursor, PauseChanged, Scroll, Swipe
+from airtouch.gestures import Click, HScroll, MouseDown, MouseUp, MoveCursor, PauseChanged, Scroll, Swipe
 
 
 def make_runner(cfg=None):
@@ -23,6 +23,7 @@ def test_runner_applies_every_action():
             MouseDown("left"),
             MouseUp("left"),
             Scroll(3),
+            HScroll(-2),
             Swipe("next"),
             Click("right"),
         ],
@@ -34,6 +35,7 @@ def test_runner_applies_every_action():
         ("down", "left"),
         ("up", "left"),
         ("scroll", 3),
+        ("hscroll", -2),
         ("hotkey", ("ctrl", "tab")),
         ("click", "right"),
     ]
