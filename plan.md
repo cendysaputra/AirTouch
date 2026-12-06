@@ -101,6 +101,9 @@ webcam ──► HandTracker ──► GestureEngine ──► actions ──►
 - [x] M5 — CLI flags, dry-run mode, docs for setup and tuning
 - [x] M5b — v0.2.0: horizontal scroll, three-finger zoom/volume, vertical swipes,
   dwell click, relative cursor, hand selection, profiles, FPS cap, CI and docs
+- [x] M5c — v0.2.1: robustness pass (camera dropouts, native horizontal scroll, model
+  download checks, dependency pins, friendly startup errors, `--check`, end-to-end tests,
+  fresh-install CI on three OSes)
 - [ ] M6 — Try it on real hardware on Windows, macOS and Linux and tune defaults
 - [ ] M7 — Optional: calibration wizard, on-screen gesture hints, tray icon
 - [ ] M8 — Optional: packaged builds (PyInstaller)
@@ -111,6 +114,13 @@ webcam ──► HandTracker ──► GestureEngine ──► actions ──►
 - Unit tests build synthetic 21-point hands (finger up/down, pinch, palm, fist)
   and feed them to the engine with fake timestamps.
 - The filter tests check that jitter is reduced and steady motion is tracked.
+- End-to-end tests replace only the webcam and MediaPipe with fakes that play a
+  scripted hand, then run the real app loop, gesture engine and action runner
+  against a dry-run controller. Every gesture, command-line option and profile
+  is covered this way.
+- CI does a fresh `pip install -r requirements.txt` on Windows, macOS and Linux
+  and runs the real hand model on blank frames (`scripts/smoke_install.py`).
+- `--check` tests a real machine: packages, model, webcam and mouse access.
 - `--dry-run` runs the full camera loop and prints actions instead of moving the
   mouse, which is the safest way to test gestures on a new machine.
 - Real-camera testing (M6) has to happen on a machine with a webcam.

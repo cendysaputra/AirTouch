@@ -6,6 +6,45 @@ All notable changes to AirTouch are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+A robustness release ahead of the first tests on real hardware.
+
+### Fixed
+- Horizontal scrolling scrolled vertically on Windows and always went the same way on macOS
+  (pyautogui bugs); AirTouch now sends native scroll events on both.
+- A drag stayed pressed when the camera stopped sending frames.
+- The camera reconnect could crash instead of retrying; a camera that never comes back now
+  ends with a clear message.
+- Resources (camera, tracker, window) leaked when startup failed half way.
+- In relative cursor mode the cursor jumped after scrolling or pinching.
+- Lowering an open hand triggered a vertical swipe and hid every window. Vertical swipes are
+  now opt-in (`swipe_vertical_enabled`).
+- `requirements.txt` asked for `opencv-python` next to MediaPipe's own `opencv-contrib-python`,
+  which can break `import cv2`.
+- A damaged or half-downloaded hand model was cached forever; it is now detected and
+  downloaded again, and a Wi-Fi login page is never saved as the model.
+- The hand model failed to load from folders with non-ASCII names on Windows.
+- The preview window froze and ignored q, Esc and its close button while the camera was away.
+- Dry-run output didn't reach `--log-file`.
+- A missing system library for MediaPipe (`libEGL.so.1` on a stock Ubuntu install, the
+  Visual C++ runtime on Windows) crashed with a traceback; it now says what to install.
+
+### Added
+- `airtouch --check` tests packages, the hand model, the camera and mouse access.
+- Friendly one-line errors for missing packages, broken native libraries, unwritable log or
+  settings files, a bad `--model` file, certificate problems and Ctrl+C during startup.
+- Suggestions for misspelled settings in config files.
+- Warnings for the volume gesture on Linux and for `--verbose` without `--dry-run`.
+- `docs/platforms.md`: multi-monitor, display scaling, permissions, X11 and volume notes.
+- End-to-end tests that run every gesture, command-line option and profile through the
+  whole app loop, and a CI job that does a fresh install with the real MediaPipe model on
+  Windows, macOS and Linux.
+
+### Changed
+- Dependency ranges now have upper bounds (`mediapipe<2`, `opencv-contrib-python<6`,
+  `pyautogui<0.10`, `numpy<3`).
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
@@ -48,6 +87,7 @@ All notable changes to AirTouch are documented here. The format follows
 - JSON configuration, command line flags and a dry-run mode.
 - Unit tests with synthetic hands.
 
-[Unreleased]: https://github.com/cendysaputra/AirTouch/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/cendysaputra/AirTouch/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/cendysaputra/AirTouch/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/cendysaputra/AirTouch/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/cendysaputra/AirTouch/commits/main
