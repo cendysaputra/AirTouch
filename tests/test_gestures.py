@@ -1,5 +1,3 @@
-from typing import List
-
 import pytest
 
 from airtouch import landmarks as lm
@@ -31,8 +29,8 @@ class Clock:
         return self.t
 
 
-def feed(engine: GestureEngine, clock: Clock, hand, frames: int) -> List:
-    actions: List = []
+def feed(engine: GestureEngine, clock: Clock, hand, frames: int) -> list:
+    actions: list = []
     for _ in range(frames):
         actions += engine.update(hand, clock.tick(), ASPECT)
     return actions
