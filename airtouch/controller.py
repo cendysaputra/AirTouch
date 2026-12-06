@@ -52,6 +52,16 @@ def swipe_hotkey(action: str, direction: str, platform: str | None = None) -> Ho
     raise ValueError(f"Unknown swipe action: {action}")
 
 
+def vertical_swipe_hotkey(direction: str, platform: str | None = None) -> Hotkey:
+    """Keys for a palm swipe up (overview) or down (show desktop / app windows)."""
+    plat = platform or current_platform()
+    if direction == "up":
+        return {"windows": ("win", "tab"), "mac": ("ctrl", "up")}.get(plat, ("winleft",))
+    if direction == "down":
+        return {"windows": ("win", "d"), "mac": ("ctrl", "down")}.get(plat, ("winleft", "d"))
+    raise ValueError(f"Unknown vertical swipe direction: {direction}")
+
+
 def adjust_keys(action: str, direction: int, platform: str | None = None) -> Hotkey:
     """Keys for one three-finger step. ``action`` is ``"zoom"`` or ``"volume"``."""
     plat = platform or current_platform()
