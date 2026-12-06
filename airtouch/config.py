@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import Any, Dict, List, Union
+from typing import Any
 
 SCROLL_MODES = ("joystick", "drag")
 SWIPE_ACTIONS = ("tab", "app", "desktop")
@@ -92,9 +92,9 @@ class Config:
     start_paused: bool = False
 
     # -----------------------------------------------------------------------
-    def validate(self) -> "Config":
+    def validate(self) -> Config:
         """Check every value and raise :class:`ConfigError` on the first problem."""
-        problems: List[str] = []
+        problems: list[str] = []
 
         def check(condition: bool, message: str) -> None:
             if not condition:
@@ -142,11 +142,11 @@ class Config:
         return self
 
     # -----------------------------------------------------------------------
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "Config":
+    def from_dict(cls, data: dict[str, Any]) -> Config:
         if not isinstance(data, dict):
             raise ConfigError("Configuration must be a JSON object")
 
@@ -155,21 +155,21 @@ class Config:
         if unknown:
             raise ConfigError("Unknown setting(s): " + ", ".join(unknown))
 
-        values: Dict[str, Any] = {}
+        values: dict[str, Any] = {}
         defaults = cls()
         for name, value in data.items():
             expected = type(getattr(defaults, name))
             values[name] = _coerce(name, value, expected)
         return cls(**values).validate()
 
-    def save(self, path: Union[str, Path]) -> Path:
+    def save(self, path: str | Path) -> Path:
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(self.to_dict(), indent=2) + "\n", encoding="utf-8")
         return target
 
     @classmethod
-    def load(cls, path: Union[str, Path]) -> "Config":
+    def load(cls, path: str | Path) -> Config:
         source = Path(path)
         try:
             data = json.loads(source.read_text(encoding="utf-8"))
@@ -179,7 +179,7 @@ class Config:
             raise ConfigError(f"Config file {source} is not valid JSON: {exc}") from exc
         return cls.from_dict(data)
 
-    def updated(self, **changes: Any) -> "Config":
+    def updated(self, **changes: Any) -> Config:
         """Return a validated copy with some values changed (``None`` values are skipped)."""
         data = self.to_dict()
         data.update({k: v for k, v in changes.items() if v is not None})
