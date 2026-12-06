@@ -239,6 +239,12 @@ class GestureEngine:
             tip = hand[lm.INDEX_TIP]
             actions.append(MoveCursor(tip[0], tip[1], reset=self._cursor_reset))
             self._cursor_reset = False
+        else:
+            # The cursor isn't following the hand this frame (pinch, scroll,
+            # swipe, ...). The next move starts fresh, so the hand movement made
+            # in between is not replayed: in relative mode the cursor would
+            # otherwise jump by however far the hand moved while scrolling.
+            self._cursor_reset = True
 
         dwell_progress = 0.0
         if cfg.dwell_click_enabled and pose == Pose.POINT and not cursor_frozen and not self._dragging:

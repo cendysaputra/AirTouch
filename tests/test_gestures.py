@@ -119,6 +119,24 @@ def test_min_hand_size_is_off_by_default(engine, clock):
     assert of_type(feed(engine, clock, syn.point(scale=0.3), 6), MoveCursor)
 
 
+def test_cursor_restarts_after_another_pose(engine, clock):
+    # Regression: after scrolling (or a pinch) the next cursor move did not ask
+    # for a reset, so the relative mapper replayed the hand movement made in
+    # between and the cursor jumped.
+    feed(engine, clock, syn.point(), 5)
+    feed(engine, clock, syn.two_fingers(cy=0.6), 8)
+    moves = of_type(feed(engine, clock, syn.point(cy=0.6), 5), MoveCursor)
+    assert moves[0].reset
+    assert not any(m.reset for m in moves[1:])
+
+
+def test_cursor_restarts_after_a_pinch_freeze(engine, clock):
+    feed(engine, clock, syn.point(), 5)
+    feed(engine, clock, syn.pinch_index(), 4)
+    moves = of_type(feed(engine, clock, syn.point(cx=0.55), 4), MoveCursor)
+    assert moves and moves[0].reset
+
+
 def test_other_poses_do_not_move_cursor(engine, clock):
     for builder in (syn.two_fingers, syn.palm, syn.fist):
         e = GestureEngine(Config())
