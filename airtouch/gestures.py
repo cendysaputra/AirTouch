@@ -10,6 +10,7 @@ Gestures
 * pinch thumb + index               -> left click on release, drag when held
 * pinch thumb + middle              -> right click on release
 * SCROLL (index + middle up)        -> scroll by moving the hand up/down (or sideways)
+* THREE  (index + middle + ring up) -> raise/lower the hand to zoom or change volume
 * PALM   (four fingers up) + swipe  -> previous / next tab, app or desktop
 * FIST   held                       -> pause / resume
 """
@@ -28,6 +29,7 @@ class Pose(str, Enum):
     NONE = "none"
     POINT = "point"
     SCROLL = "scroll"
+    THREE = "three"
     PALM = "palm"
     FIST = "fist"
 
@@ -68,6 +70,13 @@ class HScroll:
 
 
 @dataclass(frozen=True)
+class Adjust:
+    """One step of the three-finger gesture: +1 = zoom in / volume up."""
+
+    direction: int
+
+
+@dataclass(frozen=True)
 class Swipe:
     direction: str  # "next" or "previous"
 
@@ -77,7 +86,7 @@ class PauseChanged:
     paused: bool
 
 
-Action = MoveCursor | Click | MouseDown | MouseUp | Scroll | HScroll | Swipe | PauseChanged
+Action = MoveCursor | Click | MouseDown | MouseUp | Scroll | HScroll | Adjust | Swipe | PauseChanged
 
 
 @dataclass(frozen=True)
@@ -102,6 +111,8 @@ def classify_pose(fingers: lm.FingerStates, index_reach: float, min_reach: float
         return Pose.PALM
     if index and middle and not ring and not pinky:
         return Pose.SCROLL
+    if index and middle and ring and not pinky:
+        return Pose.THREE
     if index and not middle and not ring and not pinky:
         return Pose.POINT
     if not (index or middle or ring or pinky) and index_reach < min_reach:
@@ -126,6 +137,8 @@ class GestureEngine:
     _scroll_accum: list[float]
     _swipe_history: deque[tuple[float, float, float]]
     _cursor_reset: bool
+    _three_ref: float | None
+    _three_next_t: float
 
     def __init__(self, config: Config | None = None) -> None:
         self.config = (config or Config()).validate()
@@ -202,6 +215,7 @@ class GestureEngine:
 
         actions += self._update_pinch(hand, pose, t, aspect, pinch_ratio)
         actions += self._update_scroll(hand, pose, dt)
+        actions += self._update_three(hand, pose, t)
         actions += self._update_swipe(hand, pose, t)
 
         cursor_frozen = not self._dragging and (
@@ -252,6 +266,8 @@ class GestureEngine:
         self._scroll_last = None
         self._scroll_accum = [0.0, 0.0]
         self._swipe_history = deque()
+        self._three_ref = None
+        self._three_next_t = 0.0
         self._cursor_reset = True
 
     def _on_no_hand(self, t: float) -> list[Action]:
@@ -417,6 +433,24 @@ class GestureEngine:
         if cfg.invert_scroll:
             clicks = -clicks
         return [Scroll(clicks) if axis == 1 else HScroll(clicks)]
+
+    def _update_three(self, hand: lm.Landmarks, pose: Pose, t: float) -> list[Action]:
+        cfg = self.config
+        if not cfg.three_finger_enabled or pose != Pose.THREE or self._pinch_button is not None:
+            self._three_ref = None
+            return []
+
+        y = (hand[lm.INDEX_TIP][1] + hand[lm.MIDDLE_TIP][1] + hand[lm.RING_TIP][1]) / 3.0
+        if self._three_ref is None:
+            self._three_ref = y
+            self._three_next_t = t
+            return []
+
+        offset = self._three_ref - y  # positive when the hand is raised
+        if abs(offset) < cfg.three_finger_deadzone or t < self._three_next_t:
+            return []
+        self._three_next_t = t + cfg.three_finger_repeat_seconds
+        return [Adjust(1 if offset > 0 else -1)]
 
     def _update_swipe(self, hand: lm.Landmarks, pose: Pose, t: float) -> list[Action]:
         cfg = self.config
