@@ -5,6 +5,7 @@ from airtouch.config import Config
 from airtouch.gestures import (
     Click,
     GestureEngine,
+    HScroll,
     MouseDown,
     MouseUp,
     MoveCursor,
@@ -227,6 +228,33 @@ def test_drag_scroll_follows_hand(clock):
     total = sum(a.clicks for a in of_type(actions, Scroll))
     # Hand moved up 0.2 of the frame -> about 8 notches, page follows (scroll down).
     assert total == pytest.approx(-8, abs=1)
+
+
+def test_sideways_two_fingers_scroll_horizontally(clock):
+    engine = GestureEngine(Config())
+    feed(engine, clock, syn.two_fingers(cx=0.4), 4)
+    actions = feed(engine, clock, syn.two_fingers(cx=0.6), 30)
+    assert sum(a.clicks for a in of_type(actions, HScroll)) > 0
+    assert not of_type(actions, Scroll)
+
+    engine = GestureEngine(Config())
+    feed(engine, clock, syn.two_fingers(cx=0.6), 4)
+    left = sum(a.clicks for a in of_type(feed(engine, clock, syn.two_fingers(cx=0.4), 30), HScroll))
+    assert left < 0
+
+
+def test_horizontal_scroll_can_be_disabled(clock):
+    engine = GestureEngine(Config(horizontal_scroll_enabled=False))
+    feed(engine, clock, syn.two_fingers(cx=0.4), 4)
+    assert not of_type(feed(engine, clock, syn.two_fingers(cx=0.6), 30), HScroll)
+
+
+def test_mostly_vertical_movement_only_scrolls_vertically(clock):
+    engine = GestureEngine(Config())
+    feed(engine, clock, syn.two_fingers(cx=0.5, cy=0.8), 4)
+    actions = feed(engine, clock, syn.two_fingers(cx=0.55, cy=0.6), 30)
+    assert of_type(actions, Scroll)
+    assert not of_type(actions, HScroll)
 
 
 # --- Swipe --------------------------------------------------------------------
