@@ -47,6 +47,9 @@ class FakePyAutoGui(types.ModuleType):
     def scroll(self, *a, **k):
         self._record("scroll", *a, **k)
 
+    def hscroll(self, *a, **k):
+        self._record("hscroll", *a, **k)
+
     def hotkey(self, *a, **k):
         self._record("hotkey", *a, **k)
 
@@ -82,6 +85,11 @@ def test_scroll_converts_notches(fake_pg, platform, expected):
     c.scroll(3)
     c.scroll(0)
     assert fake_pg.calls == [("scroll", (expected,), {"_pause": False})]
+
+
+def test_hscroll_uses_the_same_units(fake_pg):
+    PyAutoGuiController(platform="windows").hscroll(-1)
+    assert fake_pg.calls == [("hscroll", (-120,), {"_pause": False})]
 
 
 def test_failsafe_is_translated(fake_pg):
