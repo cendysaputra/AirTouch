@@ -204,6 +204,23 @@ class ActionRunner:
                 self.log("AirTouch paused." if action.paused else "AirTouch resumed.")
 
 
+def poll_preview(cv2: Any, window_seen: bool) -> tuple[str, bool]:
+    """Handle preview-window events: returns ``("quit" | "pause" | "", window_seen)``.
+
+    q or Esc quits, p or Space toggles pause. Closing the window with its
+    close button quits too; some OpenCV builds report it as invisible before
+    the first paint, so that only counts once the window has been seen.
+    """
+    key = cv2.waitKey(1) & 0xFF
+    if key in (ord("q"), 27):
+        return "quit", window_seen
+    if key in (ord("p"), ord(" ")):
+        return "pause", window_seen
+    if cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) >= 1:
+        return "", True
+    return ("quit" if window_seen else ""), window_seen
+
+
 def create_controller(dry_run: bool, verbose: bool = False) -> Controller:
     """The real mouse and keyboard, or a stand-in that logs what it would do.
 
@@ -292,6 +309,15 @@ def run(
                         runner.run(engine.update(None, now), now)
                     except FailSafeTriggered:
                         controller.release_all()
+                    # Keep the preview window alive meanwhile: without waitKey
+                    # it stops repainting ("Not Responding" on Windows) and
+                    # q, Esc and the close button do nothing.
+                    if cfg.show_preview:
+                        command, window_seen = poll_preview(cv2, window_seen)
+                        if command == "quit":
+                            break
+                        if command == "pause":
+                            runner.run(engine.toggle_pause(), now)
                     continue
 
                 if cfg.mirror:
@@ -332,19 +358,11 @@ def run(
                 shown = message if now < message_until else ""
                 overlay.render(frame, hand, engine.snapshot, mapper.active_region, fps, shown)
                 cv2.imshow(WINDOW_NAME, frame)
-                key = cv2.waitKey(1) & 0xFF
-                if key in (ord("q"), 27):
+                command, window_seen = poll_preview(cv2, window_seen)
+                if command == "quit":
                     break
-                if key in (ord("p"), ord(" ")):
+                if command == "pause":
                     runner.run(engine.toggle_pause(), now)
-                # Quit when the window is closed with its close button. Some
-                # OpenCV builds report 0 before the first paint, so only react
-                # after the window has been seen once.
-                visible = cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) >= 1
-                if visible:
-                    window_seen = True
-                elif window_seen:
-                    break
         except KeyboardInterrupt:
             pass
         log.info(stats.summary())
