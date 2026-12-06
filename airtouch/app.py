@@ -395,6 +395,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Can't write the log file {args.log_file}: {exc.strerror or exc}", file=sys.stderr)
         return 2
 
+    if args.verbose and not args.dry_run:
+        log.warning("Note: --verbose only adds cursor moves to --dry-run output, so it does nothing here.")
+
     if args.list_cameras:
         cameras = list_cameras()
         if not cameras:

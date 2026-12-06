@@ -81,3 +81,10 @@ def test_dry_run_actions_reach_the_log_file(tmp_path):
     text = log_file.read_text(encoding="utf-8")
     assert "[dry-run] left click" in text
     assert "ctrl+tab" in text
+
+
+def test_verbose_without_dry_run_is_pointed_out(capsys):
+    assert app.main(["--verbose", "--show-config"]) == 0
+    assert "--verbose only adds cursor moves to --dry-run" in capsys.readouterr().err
+    assert app.main(["--verbose", "--dry-run", "--show-config"]) == 0
+    assert "--verbose only" not in capsys.readouterr().err
