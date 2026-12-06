@@ -91,7 +91,15 @@ python -m airtouch            # Windows
 python3 -m airtouch           # macOS / Linux
 ```
 
-First time on a new machine? Start with a dry run. The camera and gestures
+First time on a new machine? Check the setup first. This downloads the hand
+model, opens the camera once and tells you if anything is missing, without
+touching the mouse:
+
+```bash
+python -m airtouch --check
+```
+
+Then start with a dry run. The camera and gestures
 work as normal, but actions are only printed in the terminal:
 
 ```bash
@@ -111,6 +119,7 @@ python -m airtouch --smoothing 0.6    # lower = smoother cursor, higher = snappi
 python -m airtouch --profile trackpad  # cursor moves like a trackpad (see profiles below)
 python -m airtouch --hand right       # only follow your right hand
 python -m airtouch --max-fps 20       # lighter on CPU and battery
+python -m airtouch --check            # check packages, model, camera and mouse access
 python -m airtouch --list-cameras     # show which webcams work
 python -m airtouch --config my.json   # load settings from a JSON file
 python -m airtouch --show-config      # print the final settings

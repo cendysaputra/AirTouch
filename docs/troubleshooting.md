@@ -3,6 +3,9 @@
 Run with `--log-level debug --log-file airtouch.log` when reporting a problem;
 the log has the settings, camera and platform warnings in one place.
 
+Start with `python -m airtouch --check`. It tests the packages, the hand model,
+the camera and mouse access one by one and says which part fails.
+
 ## Camera
 
 | Problem | Fix |
