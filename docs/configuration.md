@@ -116,7 +116,7 @@ ignored, so typos don't fail silently.
 | `swipe_window_seconds` | `0.35` | ...within this time |
 | `swipe_cooldown_seconds` | `0.9` | Pause after a swipe |
 | `swipe_invert` | `false` | Swap left and right |
-| `swipe_vertical_enabled` | `true` | Allow up/down swipes |
+| `swipe_vertical_enabled` | `false` | Allow up/down swipes. Off by default: lowering an open hand looks like a swipe down |
 
 ### Three fingers
 

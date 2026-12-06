@@ -84,7 +84,10 @@ Left / right (`swipe_action`):
 | `"app"` | Alt+Tab | Cmd+Tab | Alt+Tab |
 | `"desktop"` | Ctrl+Win+Arrow | Ctrl+Arrow | Ctrl+Alt+Arrow |
 
-Up / down (`swipe_vertical_enabled`):
+Up / down, **off by default** (set `swipe_vertical_enabled: true` to use them).
+They are off because dropping an open hand to rest looks exactly like a swipe
+down, which would hide every window. When you turn them on, close your hand
+before lowering it.
 
 | Swipe | Windows | macOS | Linux |
 | --- | --- | --- | --- |

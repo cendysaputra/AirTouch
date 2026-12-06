@@ -29,7 +29,7 @@ Documentation: [gestures](docs/gestures.md) · [configuration](docs/configuratio
 | ✌️ Two fingers | Index + middle up, move the hand up/down or sideways | Scroll vertically / horizontally |
 | 🤟 Three fingers | Index + middle + ring up, raise or lower the hand | Zoom in / out (or volume) |
 | 🖐️ Palm swipe | Open palm, swipe left or right | Previous / next tab |
-| 🖐️ Palm swipe up / down | Open palm, swipe up or down | Task View / show desktop (Mission Control on macOS) |
+| 🖐️ Palm swipe up / down | Open palm, swipe up or down (off by default, `swipe_vertical_enabled`) | Task View / show desktop (Mission Control on macOS) |
 | ✊ Fist hold | Make a fist for about 1 second | Pause / resume |
 | ☝️ Hold still | Optional (`--profile accessible`) | Dwell click, no pinch needed |
 
