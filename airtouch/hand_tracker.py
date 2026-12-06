@@ -13,8 +13,11 @@ import sys
 import tempfile
 import time
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from airtouch.log import get_logger
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -23,6 +26,9 @@ MODEL_URL = (
 MODEL_FILENAME = "hand_landmarker.task"
 
 Point = tuple[float, float, float]
+LogFn = Callable[[str], None]
+
+_logger = get_logger("tracker")
 
 
 def default_cache_dir() -> Path:
@@ -36,8 +42,9 @@ def default_cache_dir() -> Path:
     return base / "airtouch"
 
 
-def ensure_model(model_path: str = "", url: str = MODEL_URL, log=print) -> Path:
+def ensure_model(model_path: str = "", url: str = MODEL_URL, log: LogFn | None = None) -> Path:
     """Return a path to the hand model, downloading it if needed."""
+    log = log or _logger.info
     if model_path:
         path = Path(model_path).expanduser()
         if not path.is_file():
@@ -87,7 +94,7 @@ class HandTracker:
         min_detection_confidence: float = 0.6,
         min_presence_confidence: float = 0.6,
         min_tracking_confidence: float = 0.6,
-        log=print,
+        log: LogFn | None = None,
     ) -> None:
         import mediapipe as mp
         from mediapipe.tasks.python import vision
