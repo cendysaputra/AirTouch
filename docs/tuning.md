@@ -60,13 +60,16 @@ pinch line turns cyan (cursor frozen), yellow (pinching) and orange (dragging).
 
 Hand tracking is the heavy part. If the fan spins up or the preview stutters:
 
-- `max_fps` 20 (or `--profile laptop`) roughly halves CPU use compared with an
-  uncapped 60 fps camera, and still feels smooth.
+- `max_fps` 20 (or `--profile laptop`) processes a third fewer frames than the
+  default 30, and hand tracking cost grows with every frame processed. Cursor
+  movement still feels smooth at 20.
 - Keep `frame_width`/`frame_height` at 640x480. Higher resolutions cost CPU and
   don't make tracking more accurate.
 - `--no-preview` saves the drawing and window work.
-- `python scripts/benchmark.py` measures how fast the gesture logic runs on
-  your machine, without a camera.
+- `python scripts/benchmark.py` measures how fast AirTouch's own gesture logic
+  runs on your machine, without a camera. It takes microseconds per frame, so
+  if things are slow, the camera or MediaPipe is the bottleneck, not the
+  gesture code.
 
 ## Light and camera
 
