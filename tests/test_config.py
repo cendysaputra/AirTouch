@@ -47,6 +47,7 @@ def test_ints_are_accepted_for_floats():
         {"swipe_action": "window"},
         {"pinch_threshold": 0.4, "pinch_release_threshold": 0.3},
         {"active_region_margin": 0.5},
+        {"active_region_shift_y": -0.5},
         {"finger_extend_ratio": 0.9},
         {"pose_stable_frames": 0},
     ],
