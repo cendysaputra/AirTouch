@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from airtouch.landmarks import hand_size
 from airtouch.log import get_logger
 
 MODEL_URL = (
@@ -85,8 +86,35 @@ class HandResult:
     score: float
 
 
+HAND_PREFERENCES = ("any", "left", "right")
+
+
+def _swap(label: str) -> str:
+    return {"Left": "Right", "Right": "Left"}.get(label, label)
+
+
+def select_hand(
+    results: list[HandResult], preferred: str = "any", mirrored: bool = True
+) -> HandResult | None:
+    """Pick the hand to follow from everything that was detected.
+
+    MediaPipe labels hands assuming a mirrored (selfie) image, so the labels
+    are swapped when the frame is not mirrored. Among the candidates the
+    biggest hand wins, since it is usually the one closest to the camera.
+    """
+    if preferred not in HAND_PREFERENCES:
+        raise ValueError(f"preferred must be one of {HAND_PREFERENCES}")
+    candidates = list(results)
+    if preferred != "any":
+        wanted = preferred.capitalize()
+        candidates = [r for r in candidates if (r.handedness if mirrored else _swap(r.handedness)) == wanted]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda r: hand_size(r.landmarks))
+
+
 class HandTracker:
-    """Detects one hand per frame in video mode."""
+    """Detects hands per frame in video mode."""
 
     def __init__(
         self,
@@ -95,6 +123,7 @@ class HandTracker:
         min_presence_confidence: float = 0.6,
         min_tracking_confidence: float = 0.6,
         log: LogFn | None = None,
+        num_hands: int = 1,
     ) -> None:
         import mediapipe as mp
         from mediapipe.tasks.python import vision
@@ -105,7 +134,7 @@ class HandTracker:
         options = vision.HandLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=str(model)),
             running_mode=vision.RunningMode.VIDEO,
-            num_hands=1,
+            num_hands=max(1, int(num_hands)),
             min_hand_detection_confidence=min_detection_confidence,
             min_hand_presence_confidence=min_presence_confidence,
             min_tracking_confidence=min_tracking_confidence,
@@ -122,19 +151,25 @@ class HandTracker:
         self._last_ts = ts
         return ts
 
-    def process(self, rgb_frame) -> HandResult | None:
-        """Detect a hand in an RGB ``numpy`` image (height x width x 3, uint8)."""
+    def process_all(self, rgb_frame) -> list[HandResult]:
+        """Detect every hand in an RGB ``numpy`` image (height x width x 3, uint8)."""
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb_frame)
         result = self._landmarker.detect_for_video(image, self._timestamp_ms())
-        if not result.hand_landmarks:
-            return None
-        points = [(p.x, p.y, p.z) for p in result.hand_landmarks[0]]
-        label, score = "Unknown", 0.0
-        if result.handedness and result.handedness[0]:
-            category = result.handedness[0][0]
-            label = category.category_name or "Unknown"
-            score = float(category.score or 0.0)
-        return HandResult(points, label, score)
+        hands: list[HandResult] = []
+        for i, hand_landmarks in enumerate(result.hand_landmarks or []):
+            points = [(p.x, p.y, p.z) for p in hand_landmarks]
+            label, score = "Unknown", 0.0
+            if result.handedness and len(result.handedness) > i and result.handedness[i]:
+                category = result.handedness[i][0]
+                label = category.category_name or "Unknown"
+                score = float(category.score or 0.0)
+            hands.append(HandResult(points, label, score))
+        return hands
+
+    def process(self, rgb_frame) -> HandResult | None:
+        """Detect hands and return the first one, or None."""
+        hands = self.process_all(rgb_frame)
+        return hands[0] if hands else None
 
     def close(self) -> None:
         self._landmarker.close()
