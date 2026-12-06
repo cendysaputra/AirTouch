@@ -322,6 +322,23 @@ def test_swipe_cooldown(engine, clock):
     assert second == [], "a swipe right after another one is ignored"
 
 
+def _vertical_swipe(engine, clock, start, end, steps=8):
+    actions = feed(engine, clock, syn.palm(cy=start), 4)
+    for i in range(1, steps + 1):
+        y = start + (end - start) * i / steps
+        actions += engine.update(syn.palm(cy=y), clock.tick(), ASPECT)
+    return of_type(actions, Swipe)
+
+
+def test_vertical_swipes(clock):
+    assert _vertical_swipe(GestureEngine(Config()), clock, 0.9, 0.6) == [Swipe("up")]
+    assert _vertical_swipe(GestureEngine(Config()), clock, 0.6, 0.9) == [Swipe("down")]
+
+
+def test_vertical_swipes_can_be_disabled(clock):
+    assert _vertical_swipe(GestureEngine(Config(swipe_vertical_enabled=False)), clock, 0.9, 0.6) == []
+
+
 def test_swipe_disabled(clock):
     engine = GestureEngine(Config(swipe_enabled=False))
     assert _swipe(engine, clock, 0.3, 0.65) == []
