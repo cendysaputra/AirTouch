@@ -7,8 +7,9 @@ gestures, and turns them into real mouse and keyboard input: move the cursor,
 click, drag, right click, scroll, switch tabs, and pause, all without touching
 anything.
 
-> Status: first version. The gesture logic is unit tested; real-world tuning on
-> different webcams is ongoing. See [plan.md](plan.md) for the roadmap.
+> Status: first version (v0.1.0). The gesture logic is covered by 86 unit tests
+> and the full pipeline has been run on recorded images, but it still needs
+> tuning on real webcams. See [plan.md](plan.md) for the roadmap.
 
 ## Gestures
 
@@ -17,7 +18,7 @@ anything.
 | ☝️ Point | Index finger up, other fingers folded | Moves the cursor |
 | 🤏 Pinch | Tap thumb tip to index tip | Left click |
 | 🤏 Pinch and hold | Hold thumb and index together, then move | Drag and drop |
-| 🖖 Thumb + middle | Tap thumb tip to middle fingertip | Right click |
+| 🖖 Thumb + middle | Tap thumb tip to middle fingertip, index folded | Right click |
 | ✌️ Two fingers | Index + middle up, move the hand up or down | Scroll |
 | 🖐️ Palm swipe | Open palm, swipe left or right | Previous / next tab |
 | ✊ Fist hold | Make a fist for about 1 second | Pause / resume |
@@ -64,7 +65,15 @@ pip install -r requirements.txt
 ## Run
 
 ```bash
-python -m airtouch
+python -m airtouch            # Windows
+python3 -m airtouch           # macOS / Linux
+```
+
+First time on a new machine? Start with a dry run. The camera and gestures
+work as normal, but actions are only printed in the terminal:
+
+```bash
+python -m airtouch --dry-run
 ```
 
 A preview window opens with your hand skeleton, the active region and the
@@ -109,6 +118,7 @@ The settings you're most likely to tune:
 | --- | --- | --- |
 | `camera_index` | `0` | Which webcam to use |
 | `active_region_margin` | `0.15` | Part of each frame edge that is ignored. Higher = more sensitive cursor |
+| `active_region_shift_y` | `-0.08` | Moves the active region up so your wrist stays in frame when pointing low |
 | `smoothing_min_cutoff` | `1.0` | One Euro filter cutoff. Lower = steadier but laggier cursor |
 | `smoothing_beta` | `8.0` | How fast the filter loosens up when you move quickly |
 | `cursor_deadzone_px` | `2` | Cursor movements smaller than this are ignored |
@@ -153,8 +163,10 @@ tests/             unit tests with synthetic hands (no webcam needed)
 
 ## Development
 
+The tests use synthetic hands, so they need neither a webcam nor MediaPipe:
+
 ```bash
-pip install -r requirements.txt pytest
+pip install pytest
 python -m pytest
 ```
 
