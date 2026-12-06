@@ -19,7 +19,6 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
-from typing import Deque, List, Optional, Tuple, Union
 
 from airtouch import landmarks as lm
 from airtouch.config import Config
@@ -73,7 +72,7 @@ class PauseChanged:
     paused: bool
 
 
-Action = Union[MoveCursor, Click, MouseDown, MouseUp, Scroll, Swipe, PauseChanged]
+Action = MoveCursor | Click | MouseDown | MouseUp | Scroll | Swipe | PauseChanged
 
 
 @dataclass(frozen=True)
@@ -82,9 +81,9 @@ class GestureSnapshot:
 
     hand_visible: bool = False
     pose: Pose = Pose.NONE
-    fingers: Tuple[bool, bool, bool, bool, bool] = (False, False, False, False, False)
+    fingers: tuple[bool, bool, bool, bool, bool] = (False, False, False, False, False)
     pinch_ratio: float = float("inf")
-    pinching: Optional[str] = None
+    pinching: str | None = None
     dragging: bool = False
     cursor_frozen: bool = False
     paused: bool = False
@@ -106,13 +105,13 @@ def classify_pose(fingers: lm.FingerStates, index_reach: float, min_reach: float
 
 
 class GestureEngine:
-    def __init__(self, config: Optional[Config] = None) -> None:
+    def __init__(self, config: Config | None = None) -> None:
         self.config = (config or Config()).validate()
         self._paused = self.config.start_paused
         self._reset_tracking()
         self._last_click_t = float("-inf")
         self._swipe_ready_t = float("-inf")
-        self._last_seen_t: Optional[float] = None
+        self._last_seen_t: float | None = None
         self._snapshot = GestureSnapshot(paused=self._paused)
 
     # --- Public API --------------------------------------------------------
@@ -125,11 +124,11 @@ class GestureEngine:
     def snapshot(self) -> GestureSnapshot:
         return self._snapshot
 
-    def set_paused(self, paused: bool) -> List[Action]:
+    def set_paused(self, paused: bool) -> list[Action]:
         """Pause or resume. Releases any drag in progress."""
         if paused == self._paused:
             return []
-        actions: List[Action] = []
+        actions: list[Action] = []
         if self._dragging:
             actions.append(MouseUp("left"))
         self._paused = paused
@@ -140,15 +139,15 @@ class GestureEngine:
         self._snapshot = GestureSnapshot(paused=self._paused)
         return actions
 
-    def toggle_pause(self) -> List[Action]:
+    def toggle_pause(self) -> list[Action]:
         return self.set_paused(not self._paused)
 
     def update(
         self,
-        hand: Optional[lm.Landmarks],
+        hand: lm.Landmarks | None,
         t: float,
         aspect: float = 4.0 / 3.0,
-    ) -> List[Action]:
+    ) -> list[Action]:
         """Process one frame. ``hand`` is None when no hand was detected."""
         if hand is None:
             return self._on_no_hand(t)
@@ -164,7 +163,7 @@ class GestureEngine:
         raw_pose = classify_pose(fingers, reach_index, cfg.pinch_min_index_reach)
         pose = self._stabilize(raw_pose)
 
-        actions: List[Action] = []
+        actions: list[Action] = []
         actions += self._update_pause_gesture(pose, t)
 
         pinch_ratio = lm.normalized_distance(hand, lm.THUMB_TIP, lm.INDEX_TIP, aspect)
@@ -216,29 +215,29 @@ class GestureEngine:
         self._pose = Pose.NONE
         self._candidate = Pose.NONE
         self._candidate_count = 0
-        self._fist_start: Optional[float] = None
+        self._fist_start: float | None = None
         self._fist_fired = False
-        self._last_t: Optional[float] = None
+        self._last_t: float | None = None
         self._reset_interaction()
 
     def _reset_interaction(self) -> None:
         """Cancel pinch, drag, scroll and swipe in progress."""
-        self._pinch_button: Optional[str] = None
+        self._pinch_button: str | None = None
         self._pinch_start_t = 0.0
         self._pinch_frames = 0
         self._dragging = False
-        self._scroll_ref: Optional[float] = None
-        self._scroll_last_y: Optional[float] = None
+        self._scroll_ref: float | None = None
+        self._scroll_last_y: float | None = None
         self._scroll_accum = 0.0
-        self._swipe_history: Deque[Tuple[float, float, float]] = deque()
+        self._swipe_history: deque[tuple[float, float, float]] = deque()
         self._cursor_reset = True
 
-    def _on_no_hand(self, t: float) -> List[Action]:
+    def _on_no_hand(self, t: float) -> list[Action]:
         grace = self.config.hand_lost_grace_seconds
         if self._last_seen_t is not None and t - self._last_seen_t < grace:
             # Short dropout: keep the current state (and any drag) alive.
             return []
-        actions: List[Action] = []
+        actions: list[Action] = []
         if self._dragging:
             actions.append(MouseUp("left"))
         self._reset_tracking()
@@ -261,7 +260,7 @@ class GestureEngine:
             return 0.0
         return min(1.0, (t - self._fist_start) / self.config.pause_hold_seconds)
 
-    def _update_pause_gesture(self, pose: Pose, t: float) -> List[Action]:
+    def _update_pause_gesture(self, pose: Pose, t: float) -> list[Action]:
         cfg = self.config
         if not cfg.pause_gesture_enabled or self._pinch_button is not None or self._dragging:
             self._fist_start = None
@@ -285,9 +284,9 @@ class GestureEngine:
         t: float,
         aspect: float,
         index_ratio: float,
-    ) -> List[Action]:
+    ) -> list[Action]:
         cfg = self.config
-        actions: List[Action] = []
+        actions: list[Action] = []
         index_reach = lm.index_reach(hand, aspect)
         middle_reach = _finger_reach(hand, lm.MIDDLE_MCP, lm.MIDDLE_TIP, aspect)
         middle_ratio = lm.normalized_distance(hand, lm.THUMB_TIP, lm.MIDDLE_TIP, aspect)
@@ -351,7 +350,7 @@ class GestureEngine:
         self._pinch_button = None
         self._pinch_frames = 0
 
-    def _update_scroll(self, hand: lm.Landmarks, pose: Pose, dt: float) -> List[Action]:
+    def _update_scroll(self, hand: lm.Landmarks, pose: Pose, dt: float) -> list[Action]:
         cfg = self.config
         if pose != Pose.SCROLL or self._pinch_button is not None or self._dragging:
             self._scroll_ref = None
@@ -386,7 +385,7 @@ class GestureEngine:
             clicks = -clicks
         return [Scroll(clicks)]
 
-    def _update_swipe(self, hand: lm.Landmarks, pose: Pose, t: float) -> List[Action]:
+    def _update_swipe(self, hand: lm.Landmarks, pose: Pose, t: float) -> list[Action]:
         cfg = self.config
         if not cfg.swipe_enabled or pose != Pose.PALM or self._pinch_button is not None:
             self._swipe_history.clear()
