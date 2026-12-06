@@ -15,11 +15,13 @@ from airtouch.controller import (
     DryRunController,
     FailSafeTriggered,
     PyAutoGuiController,
+    adjust_keys,
     swipe_hotkey,
 )
 from airtouch.filters import CursorMapper
 from airtouch.gestures import (
     Action,
+    Adjust,
     Click,
     GestureEngine,
     HScroll,
@@ -137,6 +139,8 @@ class ActionRunner:
                 self.controller.scroll(action.clicks)
             elif isinstance(action, HScroll):
                 self.controller.hscroll(action.clicks)
+            elif isinstance(action, Adjust):
+                self.controller.hotkey(adjust_keys(self.cfg.three_finger_action, action.direction))
             elif isinstance(action, Swipe):
                 self.controller.hotkey(swipe_hotkey(self.cfg.swipe_action, action.direction))
             elif isinstance(action, PauseChanged):
