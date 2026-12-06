@@ -107,3 +107,18 @@ def test_save_config_command(tmp_path, capsys):
 def test_invalid_cli_value_returns_error(capsys):
     assert main(["--margin", "0.9", "--save-config", "x.json"]) == 2
     assert "active_region_margin" in capsys.readouterr().err
+
+
+def test_list_cameras_command(monkeypatch, caplog):
+    from airtouch import app
+    from airtouch.camera import CameraInfo
+
+    monkeypatch.setattr(app, "list_cameras", lambda: [CameraInfo(0, 640, 480), CameraInfo(2, 1280, 720)])
+    assert main(["--list-cameras"]) == 0
+
+
+def test_list_cameras_when_none_found(monkeypatch):
+    from airtouch import app
+
+    monkeypatch.setattr(app, "list_cameras", lambda: [])
+    assert main(["--list-cameras"]) == 1
