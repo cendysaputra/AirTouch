@@ -8,7 +8,6 @@ heavily while fast movements stay responsive.
 from __future__ import annotations
 
 import math
-from typing import Optional, Tuple
 
 
 def _alpha(cutoff: float, dt: float) -> float:
@@ -27,9 +26,9 @@ class OneEuroFilter:
         self.min_cutoff = min_cutoff
         self.beta = beta
         self.d_cutoff = d_cutoff
-        self._x: Optional[float] = None
+        self._x: float | None = None
         self._dx: float = 0.0
-        self._t: Optional[float] = None
+        self._t: float | None = None
 
     def reset(self) -> None:
         self._x = None
@@ -90,15 +89,15 @@ class CursorMapper:
         self.deadzone_px = max(0, int(deadzone_px))
         self._fx = OneEuroFilter(min_cutoff, beta, d_cutoff)
         self._fy = OneEuroFilter(min_cutoff, beta, d_cutoff)
-        self._last: Optional[Tuple[int, int]] = None
+        self._last: tuple[int, int] | None = None
 
     @property
-    def active_region(self) -> Tuple[float, float, float, float]:
+    def active_region(self) -> tuple[float, float, float, float]:
         """(left, top, right, bottom) in normalised frame coordinates."""
         m, s = self.margin, self.shift_y
         return (m, m + s, 1.0 - m, 1.0 - m + s)
 
-    def region_to_unit(self, x: float, y: float) -> Tuple[float, float]:
+    def region_to_unit(self, x: float, y: float) -> tuple[float, float]:
         """Map frame coordinates to 0..1 inside the active region, clamped."""
         left, top, _, _ = self.active_region
         span = 1.0 - 2.0 * self.margin
@@ -111,7 +110,7 @@ class CursorMapper:
         self._fy.reset()
         self._last = None
 
-    def map(self, x: float, y: float, t: float, reset: bool = False) -> Tuple[int, int]:
+    def map(self, x: float, y: float, t: float, reset: bool = False) -> tuple[int, int]:
         """Return the screen pixel for a frame point at time ``t`` (seconds)."""
         if reset:
             self.reset()
@@ -121,8 +120,8 @@ class CursorMapper:
 
         # Stay one pixel away from the corners so pyautogui's fail-safe only
         # triggers when the real mouse is pushed into a corner.
-        px = int(round(su * (self.screen_width - 1)))
-        py = int(round(sv * (self.screen_height - 1)))
+        px = round(su * (self.screen_width - 1))
+        py = round(sv * (self.screen_height - 1))
         px = min(max(px, 1), self.screen_width - 2)
         py = min(max(py, 1), self.screen_height - 2)
 
