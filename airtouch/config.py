@@ -38,6 +38,9 @@ class Config:
     # Fraction of the frame ignored on every side. The remaining box maps to
     # the full screen, so a bigger margin means less hand travel.
     active_region_margin: float = 0.15
+    # Moves the active region up (negative) so pointing at the bottom of the
+    # screen doesn't push the wrist out of the frame. Limited to the margin.
+    active_region_shift_y: float = -0.08
     # One Euro filter: lower min_cutoff = steadier but laggier cursor,
     # higher beta = filter loosens faster when the hand moves quickly.
     smoothing_min_cutoff: float = 1.0
@@ -103,6 +106,7 @@ class Config:
         check(0.0 <= self.min_presence_confidence <= 1.0, "min_presence_confidence must be 0..1")
         check(0.0 <= self.min_tracking_confidence <= 1.0, "min_tracking_confidence must be 0..1")
         check(0.0 <= self.active_region_margin < 0.45, "active_region_margin must be 0..0.45")
+        check(abs(self.active_region_shift_y) < 0.45, "active_region_shift_y must be -0.45..0.45")
         check(self.smoothing_min_cutoff > 0, "smoothing_min_cutoff must be positive")
         check(self.smoothing_beta >= 0, "smoothing_beta must be 0 or more")
         check(self.smoothing_d_cutoff > 0, "smoothing_d_cutoff must be positive")
