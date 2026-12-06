@@ -30,6 +30,7 @@ from airtouch.gestures import (
     Swipe,
 )
 from airtouch.log import LEVELS, get_logger, setup_logging
+from airtouch.platform_checks import check_environment
 
 log = get_logger()
 
@@ -147,6 +148,10 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
 
     from airtouch import overlay
     from airtouch.hand_tracker import HandTracker
+
+    if not dry_run:
+        for warning in check_environment():
+            log.warning(f"Warning: {warning}")
 
     controller: Controller = DryRunController(log_moves=verbose) if dry_run else PyAutoGuiController()
 
