@@ -24,10 +24,11 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Image Recognition",
 ]
 dependencies = [
-    "mediapipe>=0.10.14",
-    "opencv-python>=4.8",
-    "pyautogui>=0.9.54",
-    "numpy>=1.24",
+    # Keep in sync with requirements.txt (tests/test_packaging.py checks it).
+    "mediapipe>=0.10.18,<2",
+    "opencv-contrib-python>=4.8,<6",
+    "pyautogui>=0.9.54,<0.10",
+    "numpy>=1.24,<3",
 ]
 
 [project.optional-dependencies]
