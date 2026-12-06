@@ -35,6 +35,7 @@ from airtouch.gestures import (
 )
 from airtouch.log import LEVELS, get_logger, setup_logging
 from airtouch.platform_checks import check_environment
+from airtouch.timing import FpsCounter, FrameLimiter
 
 log = get_logger()
 
@@ -60,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--model", metavar="FILE", help="path to hand_landmarker.task (downloaded if omitted)"
     )
     parser.add_argument("--hand", choices=HAND_PREFERENCES, help="which hand to follow (default any)")
+    parser.add_argument("--max-fps", type=float, help="process at most N frames per second (0 = no limit)")
     parser.add_argument("--no-preview", action="store_true", help="run without the preview window")
     parser.add_argument("--no-mirror", action="store_true", help="don't mirror the camera image")
     parser.add_argument("--dry-run", action="store_true", help="print actions instead of moving the mouse")
@@ -93,6 +95,7 @@ def config_from_args(args: argparse.Namespace) -> Config:
         frame_height=args.height,
         model_path=args.model,
         hand=args.hand,
+        max_fps=args.max_fps,
         show_preview=False if args.no_preview else None,
         mirror=False if args.no_mirror else None,
         active_region_margin=args.margin,
@@ -222,8 +225,8 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
         log.info("No preview window: press Ctrl+C here to quit. Hold a fist to pause.")
     log.info("Emergency stop: push the real mouse into a screen corner.")
 
-    fps = 0.0
-    last_frame_t = time.monotonic()
+    fps_counter = FpsCounter()
+    limiter = FrameLimiter(cfg.max_fps)
     message, message_until = "", 0.0
     window_seen = False
     if cfg.show_preview:
@@ -231,6 +234,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
 
     try:
         while True:
+            limiter.wait()
             frame = camera.read()
             if frame is None:
                 continue
@@ -263,10 +267,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
                     message = f"Swipe: {action.direction} {target}".strip()
                     message_until = now + MESSAGE_SECONDS
 
-            dt = now - last_frame_t
-            last_frame_t = now
-            if dt > 0:
-                fps = (1.0 / dt) if fps == 0 else fps * 0.9 + (1.0 / dt) * 0.1
+            fps = fps_counter.tick(now)
 
             if not cfg.show_preview:
                 continue
