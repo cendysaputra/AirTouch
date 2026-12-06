@@ -349,6 +349,8 @@ class GestureEngine:
         if self._pinch_button is None:
             if pose in (Pose.SCROLL, Pose.PALM):
                 return actions
+            if not (cfg.click_enabled or cfg.drag_enabled):
+                return actions
             if index_ratio < cfg.pinch_threshold and index_reach >= cfg.pinch_min_index_reach:
                 self._start_pinch("left", t)
             elif (
@@ -370,7 +372,8 @@ class GestureEngine:
                 actions.append(MouseUp("left"))
                 self._dragging = False
             elif (
-                reach >= cfg.pinch_min_index_reach
+                cfg.click_enabled
+                and reach >= cfg.pinch_min_index_reach
                 and self._pinch_frames >= cfg.pinch_min_frames
                 and t - self._last_click_t >= cfg.click_cooldown_seconds
             ):
@@ -388,6 +391,7 @@ class GestureEngine:
             self._end_pinch()
         elif (
             button == "left"
+            and cfg.drag_enabled
             and not self._dragging
             and self._pinch_frames >= cfg.pinch_min_frames
             and t - self._pinch_start_t >= cfg.drag_hold_seconds
@@ -407,7 +411,7 @@ class GestureEngine:
 
     def _update_scroll(self, hand: lm.Landmarks, pose: Pose, dt: float) -> list[Action]:
         cfg = self.config
-        if pose != Pose.SCROLL or self._pinch_button is not None or self._dragging:
+        if not cfg.scroll_enabled or pose != Pose.SCROLL or self._pinch_button is not None or self._dragging:
             self._scroll_ref = None
             self._scroll_last = None
             self._scroll_accum = [0.0, 0.0]
