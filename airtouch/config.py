@@ -72,6 +72,9 @@ class Config:
     pinch_min_index_reach: float = 1.2
     # A pinch must be seen for this many frames before it can click.
     pinch_min_frames: int = 2
+    # Switch single gestures off, e.g. to only use AirTouch for scrolling.
+    click_enabled: bool = True
+    drag_enabled: bool = True
     drag_hold_seconds: float = 0.45
     click_cooldown_seconds: float = 0.2
     right_click_enabled: bool = True
@@ -85,6 +88,7 @@ class Config:
     dwell_radius: float = 0.015  # how still is "still", as a fraction of the frame
 
     # --- Scroll -------------------------------------------------------------
+    scroll_enabled: bool = True
     scroll_mode: str = "joystick"
     scroll_speed: float = 60.0  # joystick: notches per second per unit offset
     scroll_drag_gain: float = 40.0  # drag: notches per full frame height
