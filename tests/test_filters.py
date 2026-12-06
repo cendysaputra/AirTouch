@@ -1,4 +1,3 @@
-import math
 import random
 import statistics
 
@@ -66,6 +65,14 @@ def test_active_region_maps_to_full_screen():
     assert m.region_to_unit(0.2, 0.2) == pytest.approx((0.0, 0.0))
     assert m.region_to_unit(0.8, 0.8) == pytest.approx((1.0, 1.0))
     assert m.region_to_unit(0.5, 0.5) == pytest.approx((0.5, 0.5))
+
+
+def test_region_can_shift_up():
+    m = make_mapper(shift_y=-0.1)
+    assert m.active_region == pytest.approx((0.2, 0.1, 0.8, 0.7))
+    assert m.region_to_unit(0.5, 0.7) == pytest.approx((0.5, 1.0))
+    # The shift is limited to the margin so the region stays inside the frame.
+    assert make_mapper(shift_y=-0.3).active_region == pytest.approx((0.2, 0.0, 0.8, 0.6))
 
 
 def test_points_outside_region_are_clamped_away_from_corners():
