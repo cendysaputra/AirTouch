@@ -78,6 +78,10 @@ def two_fingers(**kw) -> list[Point]:
     return make_hand(index=True, middle=True, **kw)
 
 
+def three_fingers(**kw) -> list[Point]:
+    return make_hand(index=True, middle=True, ring=True, **kw)
+
+
 def palm(**kw) -> list[Point]:
     return make_hand(index=True, middle=True, ring=True, pinky=True, thumb=True, **kw)
 
