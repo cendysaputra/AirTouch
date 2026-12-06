@@ -9,7 +9,7 @@ Gestures
 * POINT  (index up)                 -> move the cursor with the index fingertip
 * pinch thumb + index               -> left click on release, drag when held
 * pinch thumb + middle              -> right click on release
-* SCROLL (index + middle up)        -> scroll by moving the hand up or down
+* SCROLL (index + middle up)        -> scroll by moving the hand up/down (or sideways)
 * PALM   (four fingers up) + swipe  -> previous / next tab, app or desktop
 * FIST   held                       -> pause / resume
 """
@@ -63,6 +63,11 @@ class Scroll:
 
 
 @dataclass(frozen=True)
+class HScroll:
+    clicks: int  # positive = scroll right, negative = scroll left
+
+
+@dataclass(frozen=True)
 class Swipe:
     direction: str  # "next" or "previous"
 
@@ -72,7 +77,7 @@ class PauseChanged:
     paused: bool
 
 
-Action = MoveCursor | Click | MouseDown | MouseUp | Scroll | Swipe | PauseChanged
+Action = MoveCursor | Click | MouseDown | MouseUp | Scroll | HScroll | Swipe | PauseChanged
 
 
 @dataclass(frozen=True)
@@ -116,9 +121,9 @@ class GestureEngine:
     _pinch_start_t: float
     _pinch_frames: int
     _dragging: bool
-    _scroll_ref: float | None
-    _scroll_last_y: float | None
-    _scroll_accum: float
+    _scroll_ref: tuple[float, float] | None
+    _scroll_last: tuple[float, float] | None
+    _scroll_accum: list[float]
     _swipe_history: deque[tuple[float, float, float]]
     _cursor_reset: bool
 
@@ -244,8 +249,8 @@ class GestureEngine:
         self._pinch_frames = 0
         self._dragging = False
         self._scroll_ref = None
-        self._scroll_last_y = None
-        self._scroll_accum = 0.0
+        self._scroll_last = None
+        self._scroll_accum = [0.0, 0.0]
         self._swipe_history = deque()
         self._cursor_reset = True
 
@@ -371,36 +376,47 @@ class GestureEngine:
         cfg = self.config
         if pose != Pose.SCROLL or self._pinch_button is not None or self._dragging:
             self._scroll_ref = None
-            self._scroll_last_y = None
-            self._scroll_accum = 0.0
+            self._scroll_last = None
+            self._scroll_accum = [0.0, 0.0]
             return []
 
-        y = (hand[lm.INDEX_TIP][1] + hand[lm.MIDDLE_TIP][1]) / 2.0
-        if self._scroll_ref is None or self._scroll_last_y is None:
-            self._scroll_ref = y
-            self._scroll_last_y = y
-            self._scroll_accum = 0.0
+        x, y = lm.midpoint(hand[lm.INDEX_TIP], hand[lm.MIDDLE_TIP])
+        if self._scroll_ref is None or self._scroll_last is None:
+            self._scroll_ref = (x, y)
+            self._scroll_last = (x, y)
+            self._scroll_accum = [0.0, 0.0]
             return []
 
+        # Positive = up / right, in "frame units" (fraction of the frame size).
         if cfg.scroll_mode == "joystick":
-            # Hand above the starting point scrolls up, below scrolls down.
-            offset = self._scroll_ref - y
-            excess = abs(offset) - cfg.scroll_deadzone
-            if excess > 0:
-                direction = 1.0 if offset > 0 else -1.0
-                self._scroll_accum += direction * cfg.scroll_speed * excess * dt
+            # The offset from where the pose started sets the scroll speed.
+            offset = (x - self._scroll_ref[0], self._scroll_ref[1] - y)
         else:
             # "drag": the page follows the hand, like a touch screen.
-            self._scroll_accum += (y - self._scroll_last_y) * cfg.scroll_drag_gain
-        self._scroll_last_y = y
+            offset = (self._scroll_last[0] - x, y - self._scroll_last[1])
+        self._scroll_last = (x, y)
 
-        clicks = int(self._scroll_accum)
+        # Scroll along the dominant axis only, so a slightly diagonal hand
+        # doesn't scroll both ways at once.
+        axis = 1
+        if cfg.horizontal_scroll_enabled and abs(offset[0]) > abs(offset[1]):
+            axis = 0
+        amount = offset[axis]
+        if cfg.scroll_mode == "joystick":
+            excess = abs(amount) - cfg.scroll_deadzone
+            if excess > 0:
+                direction = 1.0 if amount > 0 else -1.0
+                self._scroll_accum[axis] += direction * cfg.scroll_speed * excess * dt
+        else:
+            self._scroll_accum[axis] += amount * cfg.scroll_drag_gain
+
+        clicks = int(self._scroll_accum[axis])
         if clicks == 0:
             return []
-        self._scroll_accum -= clicks
+        self._scroll_accum[axis] -= clicks
         if cfg.invert_scroll:
             clicks = -clicks
-        return [Scroll(clicks)]
+        return [Scroll(clicks) if axis == 1 else HScroll(clicks)]
 
     def _update_swipe(self, hand: lm.Landmarks, pose: Pose, t: float) -> list[Action]:
         cfg = self.config
