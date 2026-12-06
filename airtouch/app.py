@@ -347,6 +347,30 @@ def run(
     return 0
 
 
+# Import name -> the package that provides it.
+PACKAGES = {
+    "mediapipe": "mediapipe",
+    "cv2": "opencv-contrib-python",
+    "pyautogui": "pyautogui",
+    "numpy": "numpy",
+}
+
+
+def import_error_message(exc: ImportError) -> str:
+    """Explain a failed import in terms of what to install or fix."""
+    top = (exc.name or "").split(".")[0]
+    if isinstance(exc, ModuleNotFoundError) and top in PACKAGES:
+        return (
+            f"The '{PACKAGES[top]}' package is not installed for this Python ({sys.executable}).\n"
+            "Activate the AirTouch virtual environment and run: pip install -r requirements.txt"
+        )
+    return (
+        f"A library AirTouch needs could not be loaded: {exc}\n"
+        "Reinstall with 'pip install -r requirements.txt'; docs/troubleshooting.md lists "
+        "the system packages some platforms also need."
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -377,6 +401,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         return run(cfg, dry_run=args.dry_run, verbose=args.verbose)
+    except KeyboardInterrupt:
+        # Ctrl+C before the camera loop started, e.g. during the model download.
+        log.info("AirTouch stopped.")
+        return 130
+    except ImportError as exc:
+        log.error(f"Error: {import_error_message(exc)}")
+        return 1
     except (CameraError, RuntimeError, FileNotFoundError) as exc:
         log.error(f"Error: {exc}")
         return 1
