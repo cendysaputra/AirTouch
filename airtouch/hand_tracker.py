@@ -44,6 +44,14 @@ def default_cache_dir() -> Path:
     return base / "airtouch"
 
 
+class ModelError(ValueError, RuntimeError):
+    """The model file given with --model can't be used.
+
+    A ``RuntimeError`` too, so the command line reports it like any other
+    startup problem instead of printing a traceback.
+    """
+
+
 def is_model_file(path: Path) -> bool:
     """True if ``path`` looks like a MediaPipe ``.task`` bundle (a zip archive).
 
@@ -80,7 +88,7 @@ def ensure_model(model_path: str = "", url: str = MODEL_URL, log: LogFn | None =
         if not path.is_file():
             raise FileNotFoundError(f"Model file not found: {path}")
         if not is_model_file(path):
-            raise ValueError(
+            raise ModelError(
                 f"{path} is not a MediaPipe hand model. Download hand_landmarker.task from\n"
                 f"  {url}\n"
                 "or leave out --model to let AirTouch download it."

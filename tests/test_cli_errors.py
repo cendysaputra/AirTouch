@@ -1,0 +1,69 @@
+"""``airtouch`` should explain startup problems instead of printing a traceback."""
+
+import pytest
+
+from airtouch import app
+
+
+def fail_with(exc):
+    def run(*args, **kwargs):
+        raise exc
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("module", "package"),
+    [("mediapipe", "mediapipe"), ("cv2", "opencv-contrib-python"), ("pyautogui", "pyautogui")],
+)
+def test_missing_package_says_what_to_install(monkeypatch, capsys, module, package):
+    monkeypatch.setattr(
+        app, "run", fail_with(ModuleNotFoundError(f"No module named '{module}'", name=module))
+    )
+    assert app.main(["--no-preview"]) == 1
+    err = capsys.readouterr().err
+    assert f"'{package}' package is not installed" in err
+    assert "pip install -r requirements.txt" in err
+
+
+def test_broken_native_library_points_to_troubleshooting(monkeypatch, capsys):
+    error = ImportError("libEGL.so.1: cannot open shared object file")
+    monkeypatch.setattr(app, "run", fail_with(error))
+    assert app.main(["--no-preview"]) == 1
+    err = capsys.readouterr().err
+    assert "libEGL.so.1" in err
+    assert "troubleshooting" in err
+
+
+def test_ctrl_c_during_startup_exits_quietly(monkeypatch, capsys):
+    monkeypatch.setattr(app, "run", fail_with(KeyboardInterrupt()))
+    assert app.main(["--no-preview"]) == 130
+    assert "stopped" in capsys.readouterr().err
+
+
+def test_unwritable_log_file_is_reported(tmp_path, capsys):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert app.main(["--log-file", str(blocker / "airtouch.log"), "--show-config"]) == 2
+    assert "Can't write the log file" in capsys.readouterr().err
+
+
+def test_unwritable_settings_file_is_reported(tmp_path, capsys):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert app.main(["--save-config", str(blocker / "settings.json")]) == 1
+    assert "Can't save settings" in capsys.readouterr().err
+
+
+def test_bad_model_file_is_reported(tmp_path, capsys, monkeypatch):
+    from airtouch import hand_tracker
+
+    bogus = tmp_path / "hand_landmarker.task"
+    bogus.write_text("not a model")
+
+    def run(cfg, **kwargs):
+        hand_tracker.ensure_model(cfg.model_path)
+
+    monkeypatch.setattr(app, "run", run)
+    assert app.main(["--model", str(bogus), "--no-preview"]) == 1
+    assert "is not a MediaPipe hand model" in capsys.readouterr().err
