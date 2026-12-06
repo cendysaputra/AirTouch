@@ -10,9 +10,10 @@ gestures, and turns them into real mouse and keyboard input: move the cursor,
 click, drag, right click, scroll in both directions, zoom, switch tabs, apps
 and desktops, and pause, all without touching anything.
 
-> Status: v0.2.0. The gesture logic is covered by 209 unit tests and the full
-> pipeline has been run on recorded images, but it still needs tuning on real
-> webcams. See [plan.md](plan.md) for the roadmap.
+> Status: v0.2.1. 318 tests cover the gesture logic and run every gesture,
+> option and profile through the whole app loop with synthetic hands, and CI
+> installs the real MediaPipe model on Windows, macOS and Linux. It still needs
+> tuning on real webcams. See [plan.md](plan.md) for the roadmap.
 
 Documentation: [gestures](docs/gestures.md) · [configuration](docs/configuration.md) ·
 [tuning](docs/tuning.md) · [troubleshooting](docs/troubleshooting.md) ·
