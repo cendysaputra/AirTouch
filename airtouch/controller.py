@@ -52,6 +52,19 @@ def swipe_hotkey(action: str, direction: str, platform: str | None = None) -> Ho
     raise ValueError(f"Unknown swipe action: {action}")
 
 
+def adjust_keys(action: str, direction: int, platform: str | None = None) -> Hotkey:
+    """Keys for one three-finger step. ``action`` is ``"zoom"`` or ``"volume"``."""
+    plat = platform or current_platform()
+    up = direction > 0
+    if action == "zoom":
+        modifier = "command" if plat == "mac" else "ctrl"
+        # Ctrl+= zooms in without needing Shift on most keyboard layouts.
+        return (modifier, "=") if up else (modifier, "-")
+    if action == "volume":
+        return ("volumeup",) if up else ("volumedown",)
+    raise ValueError(f"Unknown three-finger action: {action}")
+
+
 def scroll_units_per_notch(platform: str | None = None) -> int:
     """pyautogui scroll units for one wheel notch.
 
