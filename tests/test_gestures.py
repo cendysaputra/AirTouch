@@ -175,6 +175,32 @@ def test_right_click_can_be_disabled(clock):
     assert not of_type(after, Click)
 
 
+def test_click_can_be_disabled_while_drag_still_works(clock):
+    engine = GestureEngine(Config(click_enabled=False))
+    feed(engine, clock, syn.point(), 4)
+    feed(engine, clock, syn.pinch_index(), 4)
+    assert not of_type(feed(engine, clock, syn.point(), 3), Click)
+    hold = feed(engine, clock, syn.pinch_index(), 20)
+    assert of_type(hold, MouseDown) == [MouseDown("left")]
+
+
+def test_drag_can_be_disabled(clock):
+    engine = GestureEngine(Config(drag_enabled=False))
+    feed(engine, clock, syn.point(), 4)
+    hold = feed(engine, clock, syn.pinch_index(), 20)
+    assert not of_type(hold, MouseDown)
+    assert not engine.snapshot.dragging
+    # A long pinch is then just a slow click.
+    assert of_type(feed(engine, clock, syn.point(), 3), Click) == [Click("left")]
+
+
+def test_no_pinch_tracking_when_click_and_drag_are_off(clock):
+    engine = GestureEngine(Config(click_enabled=False, drag_enabled=False))
+    feed(engine, clock, syn.point(), 4)
+    feed(engine, clock, syn.pinch_index(), 4)
+    assert engine.snapshot.pinching is None
+
+
 def test_fist_never_clicks(engine, clock):
     feed(engine, clock, syn.point(), 4)
     actions = feed(engine, clock, syn.fist(), 10)
@@ -237,6 +263,14 @@ def test_joystick_scroll_up_and_down(clock):
     feed(engine, clock, syn.two_fingers(cy=0.6), 4)
     down = sum(a.clicks for a in of_type(feed(engine, clock, syn.two_fingers(cy=0.8), 30), Scroll))
     assert down < 0
+
+
+def test_scroll_can_be_disabled(clock):
+    engine = GestureEngine(Config(scroll_enabled=False))
+    feed(engine, clock, syn.two_fingers(cy=0.8), 4)
+    actions = feed(engine, clock, syn.two_fingers(cy=0.5), 30)
+    assert not of_type(actions, Scroll)
+    assert not of_type(actions, HScroll)
 
 
 def test_scroll_deadzone(clock):
