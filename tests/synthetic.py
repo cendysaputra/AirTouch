@@ -7,9 +7,7 @@ coordinates, like MediaPipe's output, and tests use ``aspect=1.0``.
 
 from __future__ import annotations
 
-from typing import List, Tuple
-
-Point = Tuple[float, float, float]
+Point = tuple[float, float, float]
 
 # Knuckle x positions for index, middle, ring, pinky relative to the wrist.
 _FINGER_X = {"index": -0.08, "middle": -0.027, "ring": 0.027, "pinky": 0.08}
@@ -25,14 +23,14 @@ def make_hand(
     cx: float = 0.5,
     cy: float = 0.8,
     scale: float = 1.0,
-) -> List[Point]:
+) -> list[Point]:
     """Return 21 landmarks.
 
     ``pinch`` can be ``"index"`` or ``"middle"``: the thumb tip is then placed
     on that fingertip (the finger stays out, like a real pinch).
     """
     s = scale
-    pts: List[Point] = [(0.0, 0.0, 0.0)] * 21
+    pts: list[Point] = [(0.0, 0.0, 0.0)] * 21
     pts[0] = (cx, cy, 0.0)  # wrist
 
     finger_ids = {
@@ -72,25 +70,25 @@ def make_hand(
     return pts
 
 
-def point(**kw) -> List[Point]:
+def point(**kw) -> list[Point]:
     return make_hand(index=True, **kw)
 
 
-def two_fingers(**kw) -> List[Point]:
+def two_fingers(**kw) -> list[Point]:
     return make_hand(index=True, middle=True, **kw)
 
 
-def palm(**kw) -> List[Point]:
+def palm(**kw) -> list[Point]:
     return make_hand(index=True, middle=True, ring=True, pinky=True, thumb=True, **kw)
 
 
-def fist(**kw) -> List[Point]:
+def fist(**kw) -> list[Point]:
     return make_hand(**kw)
 
 
-def pinch_index(**kw) -> List[Point]:
+def pinch_index(**kw) -> list[Point]:
     return make_hand(pinch="index", **kw)
 
 
-def pinch_middle(**kw) -> List[Point]:
+def pinch_middle(**kw) -> list[Point]:
     return make_hand(pinch="middle", **kw)
