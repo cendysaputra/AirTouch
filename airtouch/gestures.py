@@ -14,6 +14,7 @@ Gestures
 * PALM   (four fingers up) + swipe  -> previous / next tab, app or desktop;
                                        up = overview, down = show desktop
 * FIST   held                       -> pause / resume
+* POINT  held still (optional)      -> dwell click, for people who can't pinch
 """
 
 from __future__ import annotations
@@ -103,6 +104,7 @@ class GestureSnapshot:
     cursor_frozen: bool = False
     paused: bool = False
     pause_progress: float = 0.0  # 0..1 while a fist is being held
+    dwell_progress: float = 0.0  # 0..1 while the pointing finger holds still
 
 
 def classify_pose(fingers: lm.FingerStates, index_reach: float, min_reach: float) -> Pose:
@@ -139,6 +141,9 @@ class GestureEngine:
     _swipe_history: deque[tuple[float, float, float]]
     _cursor_reset: bool
     _three_ref: float | None
+    _dwell_anchor: tuple[float, float] | None
+    _dwell_start: float
+    _dwell_fired: bool
     _three_next_t: float
 
     def __init__(self, config: Config | None = None) -> None:
@@ -232,6 +237,13 @@ class GestureEngine:
             actions.append(MoveCursor(tip[0], tip[1], reset=self._cursor_reset))
             self._cursor_reset = False
 
+        dwell_progress = 0.0
+        if cfg.dwell_click_enabled and pose == Pose.POINT and not cursor_frozen and not self._dragging:
+            dwell_actions, dwell_progress = self._update_dwell(hand, t, aspect)
+            actions += dwell_actions
+        else:
+            self._dwell_anchor = None
+
         self._snapshot = GestureSnapshot(
             hand_visible=True,
             pose=pose,
@@ -242,6 +254,7 @@ class GestureEngine:
             cursor_frozen=cursor_frozen,
             paused=False,
             pause_progress=self._pause_progress(t),
+            dwell_progress=dwell_progress,
         )
         return actions
 
@@ -269,6 +282,9 @@ class GestureEngine:
         self._swipe_history = deque()
         self._three_ref = None
         self._three_next_t = 0.0
+        self._dwell_anchor = None
+        self._dwell_start = 0.0
+        self._dwell_fired = False
         self._cursor_reset = True
 
     def _on_no_hand(self, t: float) -> list[Action]:
@@ -434,6 +450,26 @@ class GestureEngine:
         if cfg.invert_scroll:
             clicks = -clicks
         return [Scroll(clicks) if axis == 1 else HScroll(clicks)]
+
+    def _update_dwell(self, hand: lm.Landmarks, t: float, aspect: float) -> tuple[list[Action], float]:
+        """Click when the fingertip stays inside a small circle for long enough."""
+        cfg = self.config
+        tip = (hand[lm.INDEX_TIP][0], hand[lm.INDEX_TIP][1])
+        anchor = self._dwell_anchor
+        if anchor is None or lm.distance((*anchor, 0.0), (*tip, 0.0), aspect) > cfg.dwell_radius:
+            # Moved: start a new dwell here. A click is only possible again after moving.
+            self._dwell_anchor = tip
+            self._dwell_start = t
+            self._dwell_fired = False
+            return [], 0.0
+        if self._dwell_fired:
+            return [], 0.0
+        progress = min(1.0, (t - self._dwell_start) / cfg.dwell_seconds)
+        if progress >= 1.0 and t - self._last_click_t >= cfg.click_cooldown_seconds:
+            self._dwell_fired = True
+            self._last_click_t = t
+            return [Click("left")], 0.0
+        return [], progress
 
     def _update_three(self, hand: lm.Landmarks, pose: Pose, t: float) -> list[Action]:
         cfg = self.config
