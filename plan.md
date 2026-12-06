@@ -85,10 +85,10 @@ webcam ──► HandTracker ──► GestureEngine ──► actions ──►
 ## Milestones
 
 - [x] M1 — Plan, README, MIT license
-- [ ] M2 — Config, geometry helpers, filters
-- [ ] M3 — Gesture engine with unit tests
-- [ ] M4 — Hand tracker, controller, overlay, main loop
-- [ ] M5 — CLI flags, dry-run mode, docs for setup and tuning
+- [x] M2 — Config, geometry helpers, filters
+- [x] M3 — Gesture engine with unit tests
+- [x] M4 — Hand tracker, controller, overlay, main loop
+- [x] M5 — CLI flags, dry-run mode, docs for setup and tuning
 - [ ] M6 — Try it on real hardware on Windows, macOS and Linux and tune defaults
 - [ ] M7 — Optional: calibration wizard, on-screen gesture hints, tray icon
 - [ ] M8 — Optional: packaged builds (PyInstaller)
