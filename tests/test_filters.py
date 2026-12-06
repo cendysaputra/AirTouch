@@ -110,3 +110,57 @@ def test_invalid_mapper_parameters():
         CursorMapper(1, 1)
     with pytest.raises(ValueError):
         CursorMapper(800, 600, margin=0.6)
+
+
+def _relative(**kw):
+    from airtouch.filters import RelativeCursorMapper
+
+    params = {"margin": 0.0, "min_cutoff": 1000.0, "beta": 0.0, "deadzone_px": 0, "gain": 1.0}
+    params.update(kw)
+    return RelativeCursorMapper(1001, 801, **params)
+
+
+def test_relative_mapper_starts_at_screen_centre_and_ignores_first_position():
+    mapper = _relative()
+    assert mapper.map(0.9, 0.1, 0.0) == (500, 400)
+
+
+def test_relative_mapper_moves_by_delta():
+    mapper = _relative()
+    mapper.map(0.5, 0.5, 0.0)
+    x, y = mapper.map(0.6, 0.4, 1.0)
+    assert x == pytest.approx(600, abs=2)
+    assert y == pytest.approx(320, abs=2)
+
+
+def test_relative_mapper_reset_keeps_cursor_in_place():
+    mapper = _relative()
+    mapper.map(0.5, 0.5, 0.0)
+    moved = mapper.map(0.7, 0.5, 1.0)
+    # The hand reappears far away: the cursor must not jump.
+    assert mapper.map(0.1, 0.9, 2.0, reset=True) == moved
+
+
+def test_relative_mapper_gain_scales_movement():
+    slow, fast = _relative(gain=1.0), _relative(gain=2.0)
+    for m in (slow, fast):
+        m.map(0.5, 0.5, 0.0)
+    assert fast.map(0.6, 0.5, 1.0)[0] - 500 == pytest.approx(2 * (slow.map(0.6, 0.5, 1.0)[0] - 500), abs=2)
+
+
+def test_relative_mapper_clamps_to_screen_and_avoids_corners():
+    mapper = _relative(gain=10.0)
+    mapper.map(0.5, 0.5, 0.0)
+    assert mapper.map(0.0, 0.0, 1.0) == (1, 1)
+    assert mapper.map(1.0, 1.0, 2.0) == (999, 799)
+
+
+def test_relative_mapper_set_position():
+    mapper = _relative()
+    mapper.set_position(100, 200)
+    assert mapper.map(0.5, 0.5, 0.0) == (100, 200)
+
+
+def test_relative_mapper_rejects_bad_gain():
+    with pytest.raises(ValueError):
+        _relative(gain=0)
