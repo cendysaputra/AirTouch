@@ -15,7 +15,6 @@ import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -23,7 +22,7 @@ MODEL_URL = (
 )
 MODEL_FILENAME = "hand_landmarker.task"
 
-Point = Tuple[float, float, float]
+Point = tuple[float, float, float]
 
 
 def default_cache_dir() -> Path:
@@ -74,7 +73,7 @@ def ensure_model(model_path: str = "", url: str = MODEL_URL, log=print) -> Path:
 
 @dataclass
 class HandResult:
-    landmarks: List[Point]  # 21 points, normalised image coordinates
+    landmarks: list[Point]  # 21 points, normalised image coordinates
     handedness: str  # "Left" or "Right" as reported by MediaPipe
     score: float
 
@@ -116,7 +115,7 @@ class HandTracker:
         self._last_ts = ts
         return ts
 
-    def process(self, rgb_frame) -> Optional[HandResult]:
+    def process(self, rgb_frame) -> HandResult | None:
         """Detect a hand in an RGB ``numpy`` image (height x width x 3, uint8)."""
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb_frame)
         result = self._landmarker.detect_for_video(image, self._timestamp_ms())
@@ -133,7 +132,7 @@ class HandTracker:
     def close(self) -> None:
         self._landmarker.close()
 
-    def __enter__(self) -> "HandTracker":
+    def __enter__(self) -> HandTracker:
         return self
 
     def __exit__(self, *exc) -> None:
