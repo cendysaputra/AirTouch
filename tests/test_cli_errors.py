@@ -53,3 +53,17 @@ def test_unwritable_settings_file_is_reported(tmp_path, capsys):
     blocker.write_text("x")
     assert app.main(["--save-config", str(blocker / "settings.json")]) == 1
     assert "Can't save settings" in capsys.readouterr().err
+
+
+def test_bad_model_file_is_reported(tmp_path, capsys, monkeypatch):
+    from airtouch import hand_tracker
+
+    bogus = tmp_path / "hand_landmarker.task"
+    bogus.write_text("not a model")
+
+    def run(cfg, **kwargs):
+        hand_tracker.ensure_model(cfg.model_path)
+
+    monkeypatch.setattr(app, "run", run)
+    assert app.main(["--model", str(bogus), "--no-preview"]) == 1
+    assert "is not a MediaPipe hand model" in capsys.readouterr().err
