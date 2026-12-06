@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 
 from airtouch import __version__
 from airtouch.camera import Camera, CameraError, list_cameras
-from airtouch.config import CURSOR_MODES, SCROLL_MODES, SWIPE_ACTIONS, Config, ConfigError
+from airtouch.config import CURSOR_MODES, HAND_PREFERENCES, SCROLL_MODES, SWIPE_ACTIONS, Config, ConfigError
 from airtouch.controller import (
     Controller,
     DryRunController,
@@ -59,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--model", metavar="FILE", help="path to hand_landmarker.task (downloaded if omitted)"
     )
+    parser.add_argument("--hand", choices=HAND_PREFERENCES, help="which hand to follow (default any)")
     parser.add_argument("--no-preview", action="store_true", help="run without the preview window")
     parser.add_argument("--no-mirror", action="store_true", help="don't mirror the camera image")
     parser.add_argument("--dry-run", action="store_true", help="print actions instead of moving the mouse")
@@ -91,6 +92,7 @@ def config_from_args(args: argparse.Namespace) -> Config:
         frame_width=args.width,
         frame_height=args.height,
         model_path=args.model,
+        hand=args.hand,
         show_preview=False if args.no_preview else None,
         mirror=False if args.no_mirror else None,
         active_region_margin=args.margin,
@@ -106,18 +108,8 @@ def config_from_args(args: argparse.Namespace) -> Config:
 
 def create_mapper(cfg: Config, screen_width: int, screen_height: int) -> CursorMapper:
     """Build the cursor mapper for ``cfg.cursor_mode``."""
-    mapper = CursorMapper(
-        screen_width,
-        screen_height,
-        margin=cfg.active_region_margin,
-        shift_y=cfg.active_region_shift_y,
-        min_cutoff=cfg.smoothing_min_cutoff,
-        beta=cfg.smoothing_beta,
-        d_cutoff=cfg.smoothing_d_cutoff,
-        deadzone_px=cfg.cursor_deadzone_px,
-    )
     if cfg.cursor_mode == "relative":
-        mapper = RelativeCursorMapper(
+        return RelativeCursorMapper(
             screen_width,
             screen_height,
             margin=cfg.active_region_margin,
@@ -128,7 +120,16 @@ def create_mapper(cfg: Config, screen_width: int, screen_height: int) -> CursorM
             deadzone_px=cfg.cursor_deadzone_px,
             gain=cfg.relative_gain,
         )
-    return mapper
+    return CursorMapper(
+        screen_width,
+        screen_height,
+        margin=cfg.active_region_margin,
+        shift_y=cfg.active_region_shift_y,
+        min_cutoff=cfg.smoothing_min_cutoff,
+        beta=cfg.smoothing_beta,
+        d_cutoff=cfg.smoothing_d_cutoff,
+        deadzone_px=cfg.cursor_deadzone_px,
+    )
 
 
 def create_camera(cfg: Config) -> Camera:
@@ -189,7 +190,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
     import cv2
 
     from airtouch import overlay
-    from airtouch.hand_tracker import HandTracker
+    from airtouch.hand_tracker import HandTracker, select_hand
 
     if not dry_run:
         for warning in check_environment():
@@ -208,6 +209,8 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
         cfg.min_detection_confidence,
         cfg.min_presence_confidence,
         cfg.min_tracking_confidence,
+        # Watching two hands lets us skip the one that isn't wanted.
+        num_hands=1 if cfg.hand == "any" else 2,
     )
 
     log.info(
@@ -236,7 +239,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
                 frame = cv2.flip(frame, 1)
             height, width = frame.shape[:2]
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            result = tracker.process(rgb)
+            result = select_hand(tracker.process_all(rgb), cfg.hand, mirrored=cfg.mirror)
             now = time.monotonic()
 
             hand = result.landmarks if result else None
