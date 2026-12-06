@@ -105,6 +105,23 @@ def classify_pose(fingers: lm.FingerStates, index_reach: float, min_reach: float
 
 
 class GestureEngine:
+    # Per-hand state, (re)initialised by _reset_tracking / _reset_interaction.
+    _pose: Pose
+    _candidate: Pose
+    _candidate_count: int
+    _fist_start: float | None
+    _fist_fired: bool
+    _last_t: float | None
+    _pinch_button: str | None
+    _pinch_start_t: float
+    _pinch_frames: int
+    _dragging: bool
+    _scroll_ref: float | None
+    _scroll_last_y: float | None
+    _scroll_accum: float
+    _swipe_history: deque[tuple[float, float, float]]
+    _cursor_reset: bool
+
     def __init__(self, config: Config | None = None) -> None:
         self.config = (config or Config()).validate()
         self._paused = self.config.start_paused
@@ -215,21 +232,21 @@ class GestureEngine:
         self._pose = Pose.NONE
         self._candidate = Pose.NONE
         self._candidate_count = 0
-        self._fist_start: float | None = None
+        self._fist_start = None
         self._fist_fired = False
-        self._last_t: float | None = None
+        self._last_t = None
         self._reset_interaction()
 
     def _reset_interaction(self) -> None:
         """Cancel pinch, drag, scroll and swipe in progress."""
-        self._pinch_button: str | None = None
+        self._pinch_button = None
         self._pinch_start_t = 0.0
         self._pinch_frames = 0
         self._dragging = False
-        self._scroll_ref: float | None = None
-        self._scroll_last_y: float | None = None
+        self._scroll_ref = None
+        self._scroll_last_y = None
         self._scroll_accum = 0.0
-        self._swipe_history: deque[tuple[float, float, float]] = deque()
+        self._swipe_history = deque()
         self._cursor_reset = True
 
     def _on_no_hand(self, t: float) -> list[Action]:
