@@ -65,6 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--camera", type=int, metavar="N", help="webcam index (default 0)")
     parser.add_argument("--list-cameras", action="store_true", help="list working webcams and exit")
+    parser.add_argument(
+        "--check", action="store_true", help="check packages, hand model, camera and mouse access, then exit"
+    )
     parser.add_argument("--width", type=int, help="camera frame width (default 640)")
     parser.add_argument("--height", type=int, help="camera frame height (default 480)")
     parser.add_argument(
@@ -397,6 +400,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.verbose and not args.dry_run:
         log.warning("Note: --verbose only adds cursor moves to --dry-run output, so it does nothing here.")
+
+    if args.check:
+        from airtouch import doctor
+
+        text, code = doctor.report(doctor.run_checks(cfg))
+        print(text)
+        return code
 
     if args.list_cameras:
         cameras = list_cameras()

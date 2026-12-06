@@ -54,3 +54,18 @@ def test_a_crashing_check_does_not_hide_the_others():
 def test_python_check():
     (result,) = doctor.check_python(Config())
     assert result.status == doctor.OK
+
+
+def test_check_flag_runs_the_checks(monkeypatch, capsys):
+    from airtouch import app
+
+    seen = []
+
+    def fake_run_checks(cfg):
+        seen.append(cfg.camera_index)
+        return [doctor.Check("Camera 2", doctor.OK, "640x480")]
+
+    monkeypatch.setattr(doctor, "run_checks", fake_run_checks)
+    assert app.main(["--check", "--camera", "2"]) == 0
+    assert seen == [2]
+    assert "[ok]   Camera 2" in capsys.readouterr().out
