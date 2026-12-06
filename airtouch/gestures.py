@@ -1,0 +1,418 @@
+"""Gesture recognition.
+
+:class:`GestureEngine` is pure logic: it takes hand landmarks and a timestamp
+for each frame and returns a list of actions (move the cursor, click, scroll,
+...). It never touches the mouse itself, which keeps it easy to test.
+
+Gestures
+--------
+* POINT  (index up)                 -> move the cursor with the index fingertip
+* pinch thumb + index               -> left click on release, drag when held
+* pinch thumb + middle              -> right click on release
+* SCROLL (index + middle up)        -> scroll by moving the hand up or down
+* PALM   (four fingers up) + swipe  -> previous / next tab, app or desktop
+* FIST   held                       -> pause / resume
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+from enum import Enum
+from typing import Deque, List, Optional, Tuple, Union
+
+from airtouch import landmarks as lm
+from airtouch.config import Config
+
+
+class Pose(str, Enum):
+    NONE = "none"
+    POINT = "point"
+    SCROLL = "scroll"
+    PALM = "palm"
+    FIST = "fist"
+
+
+# --- Actions ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MoveCursor:
+    x: float  # normalised frame coordinates (0..1)
+    y: float
+    reset: bool = False  # True when the cursor should jump instead of glide
+
+
+@dataclass(frozen=True)
+class Click:
+    button: str = "left"
+
+
+@dataclass(frozen=True)
+class MouseDown:
+    button: str = "left"
+
+
+@dataclass(frozen=True)
+class MouseUp:
+    button: str = "left"
+
+
+@dataclass(frozen=True)
+class Scroll:
+    clicks: int  # positive = scroll up, negative = scroll down
+
+
+@dataclass(frozen=True)
+class Swipe:
+    direction: str  # "next" or "previous"
+
+
+@dataclass(frozen=True)
+class PauseChanged:
+    paused: bool
+
+
+Action = Union[MoveCursor, Click, MouseDown, MouseUp, Scroll, Swipe, PauseChanged]
+
+
+@dataclass(frozen=True)
+class GestureSnapshot:
+    """What the engine currently sees, for the on-screen overlay."""
+
+    hand_visible: bool = False
+    pose: Pose = Pose.NONE
+    fingers: Tuple[bool, bool, bool, bool, bool] = (False, False, False, False, False)
+    pinch_ratio: float = float("inf")
+    pinching: Optional[str] = None
+    dragging: bool = False
+    cursor_frozen: bool = False
+    paused: bool = False
+    pause_progress: float = 0.0  # 0..1 while a fist is being held
+
+
+def classify_pose(fingers: lm.FingerStates, index_reach: float, min_reach: float) -> Pose:
+    """Turn finger states into a pose. The thumb is ignored on purpose."""
+    index, middle, ring, pinky = fingers.long_fingers
+    if index and middle and ring and pinky:
+        return Pose.PALM
+    if index and middle and not ring and not pinky:
+        return Pose.SCROLL
+    if index and not middle and not ring and not pinky:
+        return Pose.POINT
+    if not (index or middle or ring or pinky) and index_reach < min_reach:
+        return Pose.FIST
+    return Pose.NONE
+
+
+class GestureEngine:
+    def __init__(self, config: Optional[Config] = None) -> None:
+        self.config = (config or Config()).validate()
+        self._paused = self.config.start_paused
+        self._reset_tracking()
+        self._last_click_t = float("-inf")
+        self._swipe_ready_t = float("-inf")
+        self._last_seen_t: Optional[float] = None
+        self._snapshot = GestureSnapshot(paused=self._paused)
+
+    # --- Public API --------------------------------------------------------
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
+    @property
+    def snapshot(self) -> GestureSnapshot:
+        return self._snapshot
+
+    def set_paused(self, paused: bool) -> List[Action]:
+        """Pause or resume. Releases any drag in progress."""
+        if paused == self._paused:
+            return []
+        actions: List[Action] = []
+        if self._dragging:
+            actions.append(MouseUp("left"))
+        self._paused = paused
+        # Keep the pose and the fist timer, so a fist that is still held
+        # doesn't toggle the pause again right away.
+        self._reset_interaction()
+        actions.append(PauseChanged(paused))
+        self._snapshot = GestureSnapshot(paused=self._paused)
+        return actions
+
+    def toggle_pause(self) -> List[Action]:
+        return self.set_paused(not self._paused)
+
+    def update(
+        self,
+        hand: Optional[lm.Landmarks],
+        t: float,
+        aspect: float = 4.0 / 3.0,
+    ) -> List[Action]:
+        """Process one frame. ``hand`` is None when no hand was detected."""
+        if hand is None:
+            return self._on_no_hand(t)
+
+        lm.validate(hand)
+        cfg = self.config
+        self._last_seen_t = t
+        dt = 0.0 if self._last_t is None else max(0.0, t - self._last_t)
+        self._last_t = t
+
+        fingers = lm.finger_states(hand, cfg.finger_extend_ratio, aspect)
+        reach_index = lm.index_reach(hand, aspect)
+        raw_pose = classify_pose(fingers, reach_index, cfg.pinch_min_index_reach)
+        pose = self._stabilize(raw_pose)
+
+        actions: List[Action] = []
+        actions += self._update_pause_gesture(pose, t)
+
+        pinch_ratio = lm.normalized_distance(hand, lm.THUMB_TIP, lm.INDEX_TIP, aspect)
+        if self._paused:
+            self._snapshot = GestureSnapshot(
+                hand_visible=True,
+                pose=pose,
+                fingers=fingers.as_tuple(),
+                pinch_ratio=pinch_ratio,
+                paused=True,
+                pause_progress=self._pause_progress(t),
+            )
+            return actions
+
+        actions += self._update_pinch(hand, pose, t, aspect, pinch_ratio)
+        actions += self._update_scroll(hand, pose, dt)
+        actions += self._update_swipe(hand, pose, t)
+
+        cursor_frozen = not self._dragging and (
+            self._pinch_button is not None
+            or (pose == Pose.POINT and pinch_ratio < cfg.cursor_freeze_threshold)
+        )
+        if self._dragging:
+            x, y = lm.midpoint(hand[lm.THUMB_TIP], hand[lm.INDEX_TIP])
+            actions.append(MoveCursor(x, y, reset=self._cursor_reset))
+            self._cursor_reset = False
+        elif pose == Pose.POINT and not cursor_frozen:
+            tip = hand[lm.INDEX_TIP]
+            actions.append(MoveCursor(tip[0], tip[1], reset=self._cursor_reset))
+            self._cursor_reset = False
+
+        self._snapshot = GestureSnapshot(
+            hand_visible=True,
+            pose=pose,
+            fingers=fingers.as_tuple(),
+            pinch_ratio=pinch_ratio,
+            pinching=self._pinch_button,
+            dragging=self._dragging,
+            cursor_frozen=cursor_frozen,
+            paused=False,
+            pause_progress=self._pause_progress(t),
+        )
+        return actions
+
+    # --- Internals ---------------------------------------------------------
+
+    def _reset_tracking(self) -> None:
+        """Forget everything about the current hand."""
+        self._pose = Pose.NONE
+        self._candidate = Pose.NONE
+        self._candidate_count = 0
+        self._fist_start: Optional[float] = None
+        self._fist_fired = False
+        self._last_t: Optional[float] = None
+        self._reset_interaction()
+
+    def _reset_interaction(self) -> None:
+        """Cancel pinch, drag, scroll and swipe in progress."""
+        self._pinch_button: Optional[str] = None
+        self._pinch_start_t = 0.0
+        self._pinch_frames = 0
+        self._dragging = False
+        self._scroll_ref: Optional[float] = None
+        self._scroll_last_y: Optional[float] = None
+        self._scroll_accum = 0.0
+        self._swipe_history: Deque[Tuple[float, float, float]] = deque()
+        self._cursor_reset = True
+
+    def _on_no_hand(self, t: float) -> List[Action]:
+        grace = self.config.hand_lost_grace_seconds
+        if self._last_seen_t is not None and t - self._last_seen_t < grace:
+            # Short dropout: keep the current state (and any drag) alive.
+            return []
+        actions: List[Action] = []
+        if self._dragging:
+            actions.append(MouseUp("left"))
+        self._reset_tracking()
+        self._last_seen_t = None
+        self._snapshot = GestureSnapshot(paused=self._paused)
+        return actions
+
+    def _stabilize(self, raw: Pose) -> Pose:
+        if raw == self._candidate:
+            self._candidate_count += 1
+        else:
+            self._candidate = raw
+            self._candidate_count = 1
+        if self._candidate_count >= self.config.pose_stable_frames:
+            self._pose = raw
+        return self._pose
+
+    def _pause_progress(self, t: float) -> float:
+        if self._fist_start is None or self._fist_fired:
+            return 0.0
+        return min(1.0, (t - self._fist_start) / self.config.pause_hold_seconds)
+
+    def _update_pause_gesture(self, pose: Pose, t: float) -> List[Action]:
+        cfg = self.config
+        if not cfg.pause_gesture_enabled or self._pinch_button is not None or self._dragging:
+            self._fist_start = None
+            return []
+        if pose != Pose.FIST:
+            self._fist_start = None
+            self._fist_fired = False
+            return []
+        if self._fist_start is None:
+            self._fist_start = t
+            return []
+        if not self._fist_fired and t - self._fist_start >= cfg.pause_hold_seconds:
+            self._fist_fired = True
+            return self.set_paused(not self._paused)
+        return []
+
+    def _update_pinch(
+        self,
+        hand: lm.Landmarks,
+        pose: Pose,
+        t: float,
+        aspect: float,
+        index_ratio: float,
+    ) -> List[Action]:
+        cfg = self.config
+        actions: List[Action] = []
+        index_reach = lm.index_reach(hand, aspect)
+        middle_reach = _finger_reach(hand, lm.MIDDLE_MCP, lm.MIDDLE_TIP, aspect)
+        middle_ratio = lm.normalized_distance(hand, lm.THUMB_TIP, lm.MIDDLE_TIP, aspect)
+
+        if self._pinch_button is None:
+            if pose in (Pose.SCROLL, Pose.PALM):
+                return actions
+            if index_ratio < cfg.pinch_threshold and index_reach >= cfg.pinch_min_index_reach:
+                self._start_pinch("left", t)
+            elif (
+                cfg.right_click_enabled
+                and middle_ratio < cfg.pinch_threshold
+                and index_ratio > cfg.pinch_release_threshold
+                and middle_reach >= cfg.pinch_min_index_reach
+            ):
+                self._start_pinch("right", t)
+            return actions
+
+        button = self._pinch_button
+        ratio = index_ratio if button == "left" else middle_ratio
+        reach = index_reach if button == "left" else middle_reach
+
+        if ratio > cfg.pinch_release_threshold:
+            # Fingers separated: this is a deliberate release.
+            if self._dragging:
+                actions.append(MouseUp("left"))
+                self._dragging = False
+            elif (
+                reach >= cfg.pinch_min_index_reach
+                and self._pinch_frames >= cfg.pinch_min_frames
+                and t - self._last_click_t >= cfg.click_cooldown_seconds
+            ):
+                actions.append(Click(button))
+                self._last_click_t = t
+            self._end_pinch()
+            return actions
+
+        self._pinch_frames += 1
+        if reach < cfg.pinch_min_index_reach:
+            # The hand curled into a fist: cancel without clicking.
+            if self._dragging:
+                actions.append(MouseUp("left"))
+                self._dragging = False
+            self._end_pinch()
+        elif (
+            button == "left"
+            and not self._dragging
+            and self._pinch_frames >= cfg.pinch_min_frames
+            and t - self._pinch_start_t >= cfg.drag_hold_seconds
+        ):
+            actions.append(MouseDown("left"))
+            self._dragging = True
+        return actions
+
+    def _start_pinch(self, button: str, t: float) -> None:
+        self._pinch_button = button
+        self._pinch_start_t = t
+        self._pinch_frames = 1
+
+    def _end_pinch(self) -> None:
+        self._pinch_button = None
+        self._pinch_frames = 0
+
+    def _update_scroll(self, hand: lm.Landmarks, pose: Pose, dt: float) -> List[Action]:
+        cfg = self.config
+        if pose != Pose.SCROLL or self._pinch_button is not None or self._dragging:
+            self._scroll_ref = None
+            self._scroll_last_y = None
+            self._scroll_accum = 0.0
+            return []
+
+        y = (hand[lm.INDEX_TIP][1] + hand[lm.MIDDLE_TIP][1]) / 2.0
+        if self._scroll_ref is None or self._scroll_last_y is None:
+            self._scroll_ref = y
+            self._scroll_last_y = y
+            self._scroll_accum = 0.0
+            return []
+
+        if cfg.scroll_mode == "joystick":
+            # Hand above the starting point scrolls up, below scrolls down.
+            offset = self._scroll_ref - y
+            excess = abs(offset) - cfg.scroll_deadzone
+            if excess > 0:
+                direction = 1.0 if offset > 0 else -1.0
+                self._scroll_accum += direction * cfg.scroll_speed * excess * dt
+        else:
+            # "drag": the page follows the hand, like a touch screen.
+            self._scroll_accum += (y - self._scroll_last_y) * cfg.scroll_drag_gain
+        self._scroll_last_y = y
+
+        clicks = int(self._scroll_accum)
+        if clicks == 0:
+            return []
+        self._scroll_accum -= clicks
+        if cfg.invert_scroll:
+            clicks = -clicks
+        return [Scroll(clicks)]
+
+    def _update_swipe(self, hand: lm.Landmarks, pose: Pose, t: float) -> List[Action]:
+        cfg = self.config
+        if not cfg.swipe_enabled or pose != Pose.PALM or self._pinch_button is not None:
+            self._swipe_history.clear()
+            return []
+
+        cx, cy = lm.palm_center(hand)
+        history = self._swipe_history
+        history.append((t, cx, cy))
+        while history and t - history[0][0] > cfg.swipe_window_seconds:
+            history.popleft()
+        if t < self._swipe_ready_t or len(history) < 2:
+            return []
+
+        _, x0, y0 = history[0]
+        dx, dy = cx - x0, cy - y0
+        if abs(dx) >= cfg.swipe_distance and abs(dx) > 2.0 * abs(dy):
+            direction = "next" if dx > 0 else "previous"
+            if cfg.swipe_invert:
+                direction = "previous" if direction == "next" else "next"
+            self._swipe_ready_t = t + cfg.swipe_cooldown_seconds
+            history.clear()
+            return [Swipe(direction)]
+        return []
+
+
+def _finger_reach(hand: lm.Landmarks, mcp: int, tip: int, aspect: float) -> float:
+    wrist = hand[lm.WRIST]
+    knuckle = max(lm.distance(wrist, hand[mcp], aspect), 1e-6)
+    return lm.distance(wrist, hand[tip], aspect) / knuckle
