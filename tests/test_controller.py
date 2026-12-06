@@ -53,6 +53,10 @@ class FakePyAutoGui(types.ModuleType):
     def hotkey(self, *a, **k):
         self._record("hotkey", *a, **k)
 
+    def failSafeCheck(self):
+        if self.fail:
+            raise self.FailSafeException("corner")
+
 
 @pytest.fixture
 def fake_pg(monkeypatch):
@@ -87,9 +91,43 @@ def test_scroll_converts_notches(fake_pg, platform, expected):
     assert fake_pg.calls == [("scroll", (expected,), {"_pause": False})]
 
 
-def test_hscroll_uses_the_same_units(fake_pg):
-    PyAutoGuiController(platform="windows").hscroll(-1)
-    assert fake_pg.calls == [("hscroll", (-120,), {"_pause": False})]
+def test_hscroll_on_linux_uses_pyautogui(fake_pg):
+    PyAutoGuiController(platform="linux").hscroll(-2)
+    assert fake_pg.calls == [("hscroll", (-2,), {"_pause": False})]
+
+
+def test_hscroll_on_windows_sends_a_real_horizontal_wheel_event(fake_pg):
+    # Regression: pyautogui.hscroll sends a vertical wheel event on Windows.
+    sent = []
+    PyAutoGuiController(platform="windows", native_hscroll=sent.append).hscroll(-1)
+    assert sent == [-120]
+    assert not [c for c in fake_pg.calls if c[0] in ("hscroll", "scroll")]
+
+
+def test_hscroll_on_mac_keeps_the_sign(fake_pg):
+    # Regression: pyautogui turned small leftward scrolls into rightward ones on macOS.
+    sent = []
+    controller = PyAutoGuiController(platform="mac", native_hscroll=sent.append)
+    controller.hscroll(-1)
+    controller.hscroll(3)
+    assert sent == [-1, 3]
+
+
+def test_native_hscroll_respects_the_failsafe(fake_pg):
+    sent = []
+    controller = PyAutoGuiController(platform="windows", native_hscroll=sent.append)
+    fake_pg.fail = True
+    with pytest.raises(FailSafeTriggered):
+        controller.hscroll(1)
+    assert sent == []
+
+
+def test_default_native_hscroll_per_platform(fake_pg):
+    from airtouch import controller as ctl
+
+    assert PyAutoGuiController(platform="windows")._native_hscroll is ctl.windows_hscroll
+    assert PyAutoGuiController(platform="mac")._native_hscroll is ctl.mac_hscroll
+    assert PyAutoGuiController(platform="linux")._native_hscroll is None
 
 
 def test_failsafe_is_translated(fake_pg):

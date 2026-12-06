@@ -84,6 +84,34 @@ def scroll_units_per_notch(platform: str | None = None) -> int:
     return 120 if (platform or current_platform()) == "windows" else 1
 
 
+def windows_hscroll(wheel_units: int) -> None:
+    """Horizontal wheel on Windows (positive = right).
+
+    pyautogui 0.9.54 sends a *vertical* wheel event for ``hscroll`` on
+    Windows, so we call ``mouse_event`` with ``MOUSEEVENTF_HWHEEL`` ourselves.
+    """
+    import ctypes
+
+    mouseeventf_hwheel = 0x01000
+    ctypes.windll.user32.mouse_event(mouseeventf_hwheel, 0, 0, int(wheel_units), 0)  # type: ignore[attr-defined]
+
+
+def mac_hscroll(lines: int) -> None:
+    """Horizontal scroll on macOS (positive = right).
+
+    pyautogui 0.9.54 gets the sign wrong for small leftward scrolls on macOS
+    (``-1 * clicks % 10`` is positive), so scrolling left went right.
+    """
+    import Quartz  # installed with pyautogui on macOS (pyobjc)
+
+    remaining = int(lines)
+    while remaining:
+        step = max(-10, min(10, remaining))
+        event = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 2, 0, step)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
+        remaining -= step
+
+
 class Controller:
     """Interface for anything that can move the mouse and press keys."""
 
@@ -120,7 +148,11 @@ class FailSafeTriggered(RuntimeError):
 
 
 class PyAutoGuiController(Controller):
-    def __init__(self, platform: str | None = None) -> None:
+    def __init__(
+        self,
+        platform: str | None = None,
+        native_hscroll: Callable[[int], None] | None = None,
+    ) -> None:
         try:
             import pyautogui  # imported lazily: it needs a display to load
         except Exception as exc:  # pragma: no cover - depends on the machine
@@ -139,6 +171,9 @@ class PyAutoGuiController(Controller):
         self._platform = platform or current_platform()
         self._units = scroll_units_per_notch(self._platform)
         self._pressed: list[str] = []
+        if native_hscroll is None:
+            native_hscroll = {"windows": windows_hscroll, "mac": mac_hscroll}.get(self._platform)
+        self._native_hscroll = native_hscroll
 
     def _guard(self, fn: Callable[[], None]) -> None:
         try:
@@ -171,8 +206,16 @@ class PyAutoGuiController(Controller):
             self._guard(lambda: self._pg.scroll(int(notches) * self._units, _pause=False))
 
     def hscroll(self, notches: int) -> None:
-        if notches:
-            self._guard(lambda: self._pg.hscroll(int(notches) * self._units, _pause=False))
+        if not notches:
+            return
+        amount = int(notches) * self._units
+        if self._native_hscroll is not None:
+            native = self._native_hscroll
+            # Check the fail-safe first, like pyautogui does for its own calls.
+            self._guard(lambda: self._pg.failSafeCheck())
+            native(amount)
+        else:
+            self._guard(lambda: self._pg.hscroll(amount, _pause=False))
 
     def hotkey(self, keys: Hotkey) -> None:
         self._guard(lambda: self._pg.hotkey(*keys, interval=0.02, _pause=False))
