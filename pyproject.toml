@@ -71,5 +71,5 @@ no_implicit_optional = true
 check_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["cv2", "cv2.*", "mediapipe", "mediapipe.*", "pyautogui"]
+module = ["cv2", "cv2.*", "mediapipe", "mediapipe.*", "pyautogui", "Quartz"]
 ignore_missing_imports = true
