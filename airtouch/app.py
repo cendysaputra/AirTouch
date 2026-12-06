@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 
 from airtouch import __version__
 from airtouch.camera import Camera, CameraError, list_cameras
-from airtouch.config import SCROLL_MODES, SWIPE_ACTIONS, Config, ConfigError
+from airtouch.config import CURSOR_MODES, SCROLL_MODES, SWIPE_ACTIONS, Config, ConfigError
 from airtouch.controller import (
     Controller,
     DryRunController,
@@ -19,7 +19,7 @@ from airtouch.controller import (
     swipe_hotkey,
     vertical_swipe_hotkey,
 )
-from airtouch.filters import CursorMapper
+from airtouch.filters import CursorMapper, RelativeCursorMapper
 from airtouch.gestures import (
     Action,
     Adjust,
@@ -67,6 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--smoothing", type=float, help="cursor filter cutoff (lower = smoother, higher = snappier)"
     )
+    parser.add_argument(
+        "--cursor-mode", choices=CURSOR_MODES, help="absolute (point at the screen) or relative (trackpad)"
+    )
     parser.add_argument("--swipe", choices=SWIPE_ACTIONS, help="what a palm swipe switches")
     parser.add_argument("--no-swipe", action="store_true", help="disable palm swipes")
     parser.add_argument("--scroll-mode", choices=SCROLL_MODES, help="joystick or drag scrolling")
@@ -92,12 +95,40 @@ def config_from_args(args: argparse.Namespace) -> Config:
         mirror=False if args.no_mirror else None,
         active_region_margin=args.margin,
         smoothing_min_cutoff=args.smoothing,
+        cursor_mode=args.cursor_mode,
         swipe_action=args.swipe,
         swipe_enabled=False if args.no_swipe else None,
         scroll_mode=args.scroll_mode,
         invert_scroll=True if args.invert_scroll else None,
         start_paused=True if args.start_paused else None,
     )
+
+
+def create_mapper(cfg: Config, screen_width: int, screen_height: int) -> CursorMapper:
+    """Build the cursor mapper for ``cfg.cursor_mode``."""
+    mapper = CursorMapper(
+        screen_width,
+        screen_height,
+        margin=cfg.active_region_margin,
+        shift_y=cfg.active_region_shift_y,
+        min_cutoff=cfg.smoothing_min_cutoff,
+        beta=cfg.smoothing_beta,
+        d_cutoff=cfg.smoothing_d_cutoff,
+        deadzone_px=cfg.cursor_deadzone_px,
+    )
+    if cfg.cursor_mode == "relative":
+        mapper = RelativeCursorMapper(
+            screen_width,
+            screen_height,
+            margin=cfg.active_region_margin,
+            shift_y=cfg.active_region_shift_y,
+            min_cutoff=cfg.smoothing_min_cutoff,
+            beta=cfg.smoothing_beta,
+            d_cutoff=cfg.smoothing_d_cutoff,
+            deadzone_px=cfg.cursor_deadzone_px,
+            gain=cfg.relative_gain,
+        )
+    return mapper
 
 
 def create_camera(cfg: Config) -> Camera:
@@ -167,16 +198,7 @@ def run(cfg: Config, dry_run: bool = False, verbose: bool = False) -> int:
     controller: Controller = DryRunController(log_moves=verbose) if dry_run else PyAutoGuiController()
 
     screen_w, screen_h = controller.screen_size()
-    mapper = CursorMapper(
-        screen_w,
-        screen_h,
-        margin=cfg.active_region_margin,
-        shift_y=cfg.active_region_shift_y,
-        min_cutoff=cfg.smoothing_min_cutoff,
-        beta=cfg.smoothing_beta,
-        d_cutoff=cfg.smoothing_d_cutoff,
-        deadzone_px=cfg.cursor_deadzone_px,
-    )
+    mapper = create_mapper(cfg, screen_w, screen_h)
     engine = GestureEngine(cfg)
     runner = ActionRunner(cfg, controller, mapper)
 
