@@ -1,6 +1,6 @@
 import pytest
 
-from airtouch.app import ActionRunner, build_parser, config_from_args, main
+from airtouch.app import ActionRunner, build_parser, config_from_args, create_mapper, main
 from airtouch.config import Config
 from airtouch.controller import (
     DryRunController,
@@ -9,7 +9,7 @@ from airtouch.controller import (
     swipe_hotkey,
     vertical_swipe_hotkey,
 )
-from airtouch.filters import CursorMapper
+from airtouch.filters import CursorMapper, RelativeCursorMapper
 from airtouch.gestures import Click, HScroll, MouseDown, MouseUp, MoveCursor, PauseChanged, Scroll, Swipe
 
 
@@ -169,3 +169,16 @@ def test_list_cameras_when_none_found(monkeypatch):
 
     monkeypatch.setattr(app, "list_cameras", lambda: [])
     assert main(["--list-cameras"]) == 1
+
+
+def test_create_mapper_follows_cursor_mode():
+    absolute = create_mapper(Config(), 800, 600)
+    assert type(absolute) is CursorMapper
+    relative = create_mapper(Config(cursor_mode="relative", relative_gain=2.5), 800, 600)
+    assert isinstance(relative, RelativeCursorMapper)
+    assert relative.gain == 2.5
+
+
+def test_cursor_mode_flag():
+    cfg = config_from_args(build_parser().parse_args(["--cursor-mode", "relative"]))
+    assert cfg.cursor_mode == "relative"
