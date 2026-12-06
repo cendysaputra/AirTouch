@@ -17,7 +17,8 @@ switch), and a controller turns intentions into real mouse and keyboard events.
 
 ## Non-goals (for v1)
 
-- Multi-hand gestures, custom gesture training, or sign-language recognition.
+- Two-hand gestures, custom gesture training, or sign-language recognition.
+  (Two hands are tracked only to pick which one to follow.)
 - Wayland support on Linux (pyautogui needs X11).
 - A packaged installer (.exe / .app). Running from source is enough for now.
 
@@ -39,9 +40,12 @@ switch), and a controller turns intentions into real mouse and keyboard events.
 | Pinch (thumb + index) | Tap thumb tip to index tip | Left click |
 | Pinch and hold | Keep thumb + index together | Drag (mouse down, move, release to drop) |
 | Pinch (thumb + middle) | Tap thumb tip to middle tip | Right click |
-| Two fingers | Index + middle up | Scroll: move the hand up or down from where the pose started |
+| Two fingers | Index + middle up | Scroll: move the hand up/down or sideways from where the pose started |
+| Three fingers | Index + middle + ring up | Zoom (or volume): raise or lower the hand |
 | Open palm swipe | All four fingers up, swipe left/right | Previous / next tab (or app, or desktop) |
+| Open palm swipe up/down | All four fingers up, swipe up/down | Task View / show desktop (Mission Control on macOS) |
 | Fist hold | Make a fist for 1 second | Pause / resume AirTouch |
+| Hold still (optional) | Pointing finger held still | Dwell click, for people who can't pinch |
 
 ## Architecture
 
@@ -62,7 +66,13 @@ webcam ──► HandTracker ──► GestureEngine ──► actions ──►
 | `airtouch/controller.py` | pyautogui controller, dry-run controller, per-OS hotkeys and scroll units |
 | `airtouch/overlay.py` | Draws the skeleton, active region and status HUD on the preview |
 | `airtouch/app.py` | Command line interface and the main capture loop |
+| `airtouch/camera.py` | Webcam with auto-reconnect, camera listing |
+| `airtouch/profiles.py` | Built-in presets (precise, fast, trackpad, accessible, laptop) |
+| `airtouch/timing.py` | FPS counter and frame limiter |
+| `airtouch/stats.py` | Session summary on exit |
+| `airtouch/platform_checks.py` | Wayland and macOS permission warnings |
 | `tests/` | Unit tests with synthetic hands |
+| `docs/` | Gestures, configuration, tuning, troubleshooting, architecture |
 
 ## How false clicks and jitter are handled
 
@@ -89,9 +99,12 @@ webcam ──► HandTracker ──► GestureEngine ──► actions ──►
 - [x] M3 — Gesture engine with unit tests
 - [x] M4 — Hand tracker, controller, overlay, main loop
 - [x] M5 — CLI flags, dry-run mode, docs for setup and tuning
+- [x] M5b — v0.2.0: horizontal scroll, three-finger zoom/volume, vertical swipes,
+  dwell click, relative cursor, hand selection, profiles, FPS cap, CI and docs
 - [ ] M6 — Try it on real hardware on Windows, macOS and Linux and tune defaults
 - [ ] M7 — Optional: calibration wizard, on-screen gesture hints, tray icon
 - [ ] M8 — Optional: packaged builds (PyInstaller)
+- [ ] M9 — Optional: record and replay landmark sessions to tune gestures offline
 
 ## Testing strategy
 
