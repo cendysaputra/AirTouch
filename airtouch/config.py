@@ -14,6 +14,7 @@ from typing import Any
 SCROLL_MODES = ("joystick", "drag")
 SWIPE_ACTIONS = ("tab", "app", "desktop")
 THREE_FINGER_ACTIONS = ("zoom", "volume")
+CURSOR_MODES = ("absolute", "relative")
 
 
 class ConfigError(ValueError):
@@ -36,6 +37,11 @@ class Config:
     min_tracking_confidence: float = 0.6
 
     # --- Cursor -------------------------------------------------------------
+    # "absolute": the active region maps onto the screen (point where you want).
+    # "relative": works like a trackpad; the hand moves the cursor by a delta.
+    cursor_mode: str = "absolute"
+    # Relative mode only: 1.0 = crossing the active region crosses the screen.
+    relative_gain: float = 1.5
     # Fraction of the frame ignored on every side. The remaining box maps to
     # the full screen, so a bigger margin means less hand travel.
     active_region_margin: float = 0.15
@@ -125,6 +131,8 @@ class Config:
         check(0.0 <= self.min_detection_confidence <= 1.0, "min_detection_confidence must be 0..1")
         check(0.0 <= self.min_presence_confidence <= 1.0, "min_presence_confidence must be 0..1")
         check(0.0 <= self.min_tracking_confidence <= 1.0, "min_tracking_confidence must be 0..1")
+        check(self.cursor_mode in CURSOR_MODES, f"cursor_mode must be one of {CURSOR_MODES}")
+        check(self.relative_gain > 0, "relative_gain must be positive")
         check(0.0 <= self.active_region_margin < 0.45, "active_region_margin must be 0..0.45")
         check(abs(self.active_region_shift_y) < 0.45, "active_region_shift_y must be -0.45..0.45")
         check(self.smoothing_min_cutoff > 0, "smoothing_min_cutoff must be positive")
