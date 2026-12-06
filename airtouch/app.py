@@ -22,6 +22,7 @@ from airtouch.gestures import (
     Action,
     Click,
     GestureEngine,
+    HScroll,
     MouseDown,
     MouseUp,
     MoveCursor,
@@ -134,6 +135,8 @@ class ActionRunner:
                 self.controller.mouse_up(action.button)
             elif isinstance(action, Scroll):
                 self.controller.scroll(action.clicks)
+            elif isinstance(action, HScroll):
+                self.controller.hscroll(action.clicks)
             elif isinstance(action, Swipe):
                 self.controller.hotkey(swipe_hotkey(self.cfg.swipe_action, action.direction))
             elif isinstance(action, PauseChanged):
