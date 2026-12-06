@@ -30,6 +30,8 @@ class Config:
     frame_height: int = 480
     mirror: bool = True
     show_preview: bool = True
+    # Process at most this many frames per second to save CPU. 0 = no limit.
+    max_fps: float = 30.0
 
     # --- Hand tracking ------------------------------------------------------
     model_path: str = ""  # empty = download to the user cache on first run
@@ -140,6 +142,7 @@ class Config:
 
         check(self.camera_index >= 0, "camera_index must be 0 or more")
         check(self.frame_width > 0 and self.frame_height > 0, "frame size must be positive")
+        check(self.max_fps >= 0, "max_fps must be 0 (no limit) or more")
         check(0.0 <= self.min_detection_confidence <= 1.0, "min_detection_confidence must be 0..1")
         check(0.0 <= self.min_presence_confidence <= 1.0, "min_presence_confidence must be 0..1")
         check(0.0 <= self.min_tracking_confidence <= 1.0, "min_tracking_confidence must be 0..1")
