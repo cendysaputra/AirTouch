@@ -28,6 +28,7 @@ def check_environment(
     platform: str | None = None,
     env: Mapping[str, str] | None = None,
     accessibility_check: Callable[[], bool | None] = mac_accessibility_trusted,
+    three_finger_action: str = "zoom",
 ) -> list[str]:
     """Return human-readable warnings about the desktop environment."""
     plat = platform or current_platform()
@@ -44,6 +45,11 @@ def check_environment(
             )
         elif not env.get("DISPLAY"):
             warnings.append("No DISPLAY is set. Run AirTouch from a desktop session, not over SSH.")
+        if three_finger_action == "volume":
+            warnings.append(
+                "pyautogui has no volume keys on Linux, so the three-finger gesture won't change the "
+                "volume. Use three_finger_action 'zoom' or set a system shortcut instead."
+            )
     elif plat == "mac" and accessibility_check() is False:
         warnings.append(
             "Your terminal doesn't have Accessibility permission, so macOS will ignore mouse input. "

@@ -67,3 +67,24 @@ def test_bad_model_file_is_reported(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(app, "run", run)
     assert app.main(["--model", str(bogus), "--no-preview"]) == 1
     assert "is not a MediaPipe hand model" in capsys.readouterr().err
+
+
+def test_dry_run_actions_reach_the_log_file(tmp_path):
+    from airtouch.log import setup_logging
+
+    log_file = tmp_path / "airtouch.log"
+    setup_logging("info", log_file)
+    controller = app.create_controller(dry_run=True)
+    controller.click("left")
+    controller.hotkey(("ctrl", "tab"))
+    setup_logging("info")  # closes the file handler
+    text = log_file.read_text(encoding="utf-8")
+    assert "[dry-run] left click" in text
+    assert "ctrl+tab" in text
+
+
+def test_verbose_without_dry_run_is_pointed_out(capsys):
+    assert app.main(["--verbose", "--show-config"]) == 0
+    assert "--verbose only adds cursor moves to --dry-run" in capsys.readouterr().err
+    assert app.main(["--verbose", "--dry-run", "--show-config"]) == 0
+    assert "--verbose only" not in capsys.readouterr().err

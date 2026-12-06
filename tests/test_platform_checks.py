@@ -30,3 +30,16 @@ def test_mac_with_accessibility_or_unknown_is_quiet():
 
 def test_windows_has_no_checks():
     assert check_environment("windows", {}) == []
+
+
+def test_linux_warns_that_volume_keys_do_nothing():
+    env = {"XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"}
+    warnings = check_environment("linux", env, three_finger_action="volume")
+    assert len(warnings) == 1
+    assert "volume" in warnings[0]
+    assert check_environment("linux", env, three_finger_action="zoom") == []
+
+
+def test_volume_is_fine_on_windows_and_mac():
+    assert check_environment("windows", {}, three_finger_action="volume") == []
+    assert check_environment("mac", {}, lambda: True, three_finger_action="volume") == []
