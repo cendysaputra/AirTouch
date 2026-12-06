@@ -2,7 +2,7 @@ import pytest
 
 from airtouch.app import ActionRunner, build_parser, config_from_args, main
 from airtouch.config import Config
-from airtouch.controller import DryRunController, scroll_units_per_notch, swipe_hotkey
+from airtouch.controller import DryRunController, adjust_keys, scroll_units_per_notch, swipe_hotkey
 from airtouch.filters import CursorMapper
 from airtouch.gestures import Click, HScroll, MouseDown, MouseUp, MoveCursor, PauseChanged, Scroll, Swipe
 
@@ -79,6 +79,24 @@ def test_swipe_hotkey_rejects_unknown_values():
         swipe_hotkey("window", "next", "linux")
     with pytest.raises(ValueError):
         swipe_hotkey("tab", "up", "linux")
+
+
+@pytest.mark.parametrize(
+    "action, direction, platform, keys",
+    [
+        ("zoom", 1, "windows", ("ctrl", "=")),
+        ("zoom", -1, "mac", ("command", "-")),
+        ("volume", 1, "windows", ("volumeup",)),
+        ("volume", -1, "mac", ("volumedown",)),
+    ],
+)
+def test_adjust_keys(action, direction, platform, keys):
+    assert adjust_keys(action, direction, platform) == keys
+
+
+def test_adjust_keys_rejects_unknown_action():
+    with pytest.raises(ValueError):
+        adjust_keys("brightness", 1, "linux")
 
 
 def test_scroll_units():
