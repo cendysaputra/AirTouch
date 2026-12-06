@@ -1,0 +1,203 @@
+"""Settings for AirTouch.
+
+All tunable values live in :class:`Config`. They can be saved to and loaded from
+a JSON file, and the most common ones can be overridden on the command line.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import Any, Dict, List, Union
+
+SCROLL_MODES = ("joystick", "drag")
+SWIPE_ACTIONS = ("tab", "app", "desktop")
+
+
+class ConfigError(ValueError):
+    """Raised when a configuration file or value is invalid."""
+
+
+@dataclass
+class Config:
+    # --- Camera -------------------------------------------------------------
+    camera_index: int = 0
+    frame_width: int = 640
+    frame_height: int = 480
+    mirror: bool = True
+    show_preview: bool = True
+
+    # --- Hand tracking ------------------------------------------------------
+    model_path: str = ""  # empty = download to the user cache on first run
+    min_detection_confidence: float = 0.6
+    min_presence_confidence: float = 0.6
+    min_tracking_confidence: float = 0.6
+
+    # --- Cursor -------------------------------------------------------------
+    # Fraction of the frame ignored on every side. The remaining box maps to
+    # the full screen, so a bigger margin means less hand travel.
+    active_region_margin: float = 0.15
+    # One Euro filter: lower min_cutoff = steadier but laggier cursor,
+    # higher beta = filter loosens faster when the hand moves quickly.
+    smoothing_min_cutoff: float = 1.0
+    smoothing_beta: float = 8.0
+    smoothing_d_cutoff: float = 1.0
+    cursor_deadzone_px: int = 2
+
+    # --- Pose detection -----------------------------------------------------
+    # A finger counts as extended when wrist->tip is this many times longer
+    # than wrist->middle joint.
+    finger_extend_ratio: float = 1.15
+    # Frames a pose must be seen before the mode switches.
+    pose_stable_frames: int = 3
+
+    # --- Pinch, click and drag ---------------------------------------------
+    # Distances are measured in "hand sizes" (wrist to middle knuckle).
+    pinch_threshold: float = 0.25
+    pinch_release_threshold: float = 0.35
+    cursor_freeze_threshold: float = 0.42
+    # Index fingertip must reach at least this far from the wrist (relative to
+    # the index knuckle) for a pinch to count. Stops a fist from clicking.
+    pinch_min_index_reach: float = 1.2
+    # A pinch must be seen for this many frames before it can click.
+    pinch_min_frames: int = 2
+    drag_hold_seconds: float = 0.45
+    click_cooldown_seconds: float = 0.2
+    right_click_enabled: bool = True
+    # Keep a drag alive through short tracking dropouts.
+    hand_lost_grace_seconds: float = 0.25
+
+    # --- Scroll -------------------------------------------------------------
+    scroll_mode: str = "joystick"
+    scroll_speed: float = 60.0  # joystick: notches per second per unit offset
+    scroll_drag_gain: float = 40.0  # drag: notches per full frame height
+    scroll_deadzone: float = 0.04  # fraction of frame height
+    invert_scroll: bool = False
+
+    # --- Swipe --------------------------------------------------------------
+    swipe_enabled: bool = True
+    swipe_action: str = "tab"
+    swipe_distance: float = 0.18  # fraction of frame width
+    swipe_window_seconds: float = 0.35
+    swipe_cooldown_seconds: float = 0.9
+    swipe_invert: bool = False
+
+    # --- Pause --------------------------------------------------------------
+    pause_gesture_enabled: bool = True
+    pause_hold_seconds: float = 1.0
+    start_paused: bool = False
+
+    # -----------------------------------------------------------------------
+    def validate(self) -> "Config":
+        """Check every value and raise :class:`ConfigError` on the first problem."""
+        problems: List[str] = []
+
+        def check(condition: bool, message: str) -> None:
+            if not condition:
+                problems.append(message)
+
+        check(self.camera_index >= 0, "camera_index must be 0 or more")
+        check(self.frame_width > 0 and self.frame_height > 0, "frame size must be positive")
+        check(0.0 <= self.min_detection_confidence <= 1.0, "min_detection_confidence must be 0..1")
+        check(0.0 <= self.min_presence_confidence <= 1.0, "min_presence_confidence must be 0..1")
+        check(0.0 <= self.min_tracking_confidence <= 1.0, "min_tracking_confidence must be 0..1")
+        check(0.0 <= self.active_region_margin < 0.45, "active_region_margin must be 0..0.45")
+        check(self.smoothing_min_cutoff > 0, "smoothing_min_cutoff must be positive")
+        check(self.smoothing_beta >= 0, "smoothing_beta must be 0 or more")
+        check(self.smoothing_d_cutoff > 0, "smoothing_d_cutoff must be positive")
+        check(self.cursor_deadzone_px >= 0, "cursor_deadzone_px must be 0 or more")
+        check(self.finger_extend_ratio > 1.0, "finger_extend_ratio must be above 1.0")
+        check(self.pose_stable_frames >= 1, "pose_stable_frames must be 1 or more")
+        check(self.pinch_threshold > 0, "pinch_threshold must be positive")
+        check(
+            self.pinch_release_threshold > self.pinch_threshold,
+            "pinch_release_threshold must be larger than pinch_threshold",
+        )
+        check(
+            self.cursor_freeze_threshold >= self.pinch_threshold,
+            "cursor_freeze_threshold must be at least pinch_threshold",
+        )
+        check(self.pinch_min_index_reach > 0, "pinch_min_index_reach must be positive")
+        check(self.pinch_min_frames >= 1, "pinch_min_frames must be 1 or more")
+        check(self.drag_hold_seconds > 0, "drag_hold_seconds must be positive")
+        check(self.hand_lost_grace_seconds >= 0, "hand_lost_grace_seconds must be 0 or more")
+        check(self.click_cooldown_seconds >= 0, "click_cooldown_seconds must be 0 or more")
+        check(self.scroll_mode in SCROLL_MODES, f"scroll_mode must be one of {SCROLL_MODES}")
+        check(self.scroll_speed > 0, "scroll_speed must be positive")
+        check(self.scroll_drag_gain > 0, "scroll_drag_gain must be positive")
+        check(0.0 <= self.scroll_deadzone < 0.5, "scroll_deadzone must be 0..0.5")
+        check(self.swipe_action in SWIPE_ACTIONS, f"swipe_action must be one of {SWIPE_ACTIONS}")
+        check(0.0 < self.swipe_distance < 1.0, "swipe_distance must be between 0 and 1")
+        check(self.swipe_window_seconds > 0, "swipe_window_seconds must be positive")
+        check(self.swipe_cooldown_seconds >= 0, "swipe_cooldown_seconds must be 0 or more")
+        check(self.pause_hold_seconds > 0, "pause_hold_seconds must be positive")
+
+        if problems:
+            raise ConfigError("Invalid configuration:\n  - " + "\n  - ".join(problems))
+        return self
+
+    # -----------------------------------------------------------------------
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "Config":
+        if not isinstance(data, dict):
+            raise ConfigError("Configuration must be a JSON object")
+
+        known = {f.name: f for f in fields(cls)}
+        unknown = sorted(set(data) - set(known))
+        if unknown:
+            raise ConfigError("Unknown setting(s): " + ", ".join(unknown))
+
+        values: Dict[str, Any] = {}
+        defaults = cls()
+        for name, value in data.items():
+            expected = type(getattr(defaults, name))
+            values[name] = _coerce(name, value, expected)
+        return cls(**values).validate()
+
+    def save(self, path: Union[str, Path]) -> Path:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(self.to_dict(), indent=2) + "\n", encoding="utf-8")
+        return target
+
+    @classmethod
+    def load(cls, path: Union[str, Path]) -> "Config":
+        source = Path(path)
+        try:
+            data = json.loads(source.read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            raise ConfigError(f"Config file not found: {source}") from exc
+        except json.JSONDecodeError as exc:
+            raise ConfigError(f"Config file {source} is not valid JSON: {exc}") from exc
+        return cls.from_dict(data)
+
+    def updated(self, **changes: Any) -> "Config":
+        """Return a validated copy with some values changed (``None`` values are skipped)."""
+        data = self.to_dict()
+        data.update({k: v for k, v in changes.items() if v is not None})
+        return Config.from_dict(data)
+
+
+def _coerce(name: str, value: Any, expected: type) -> Any:
+    """Convert JSON values to the type of the default, with clear errors."""
+    if expected is bool:
+        if isinstance(value, bool):
+            return value
+        raise ConfigError(f"{name} must be true or false")
+    if expected is int:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or float(value) != int(value):
+            raise ConfigError(f"{name} must be a whole number")
+        return int(value)
+    if expected is float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ConfigError(f"{name} must be a number")
+        return float(value)
+    if expected is str:
+        if not isinstance(value, str):
+            raise ConfigError(f"{name} must be text")
+        return value
+    return value
