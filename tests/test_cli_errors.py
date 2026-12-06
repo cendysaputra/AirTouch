@@ -88,3 +88,10 @@ def test_verbose_without_dry_run_is_pointed_out(capsys):
     assert "--verbose only adds cursor moves to --dry-run" in capsys.readouterr().err
     assert app.main(["--verbose", "--dry-run", "--show-config"]) == 0
     assert "--verbose only" not in capsys.readouterr().err
+
+
+def test_windows_dll_error_points_to_the_vc_runtime(monkeypatch, capsys):
+    error = ImportError("DLL load failed while importing cv2: The specified module could not be found.")
+    monkeypatch.setattr(app, "run", fail_with(error))
+    assert app.main(["--no-preview"]) == 1
+    assert "Visual C++ Redistributable" in capsys.readouterr().err
