@@ -6,6 +6,15 @@ All notable changes to AirTouch are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- CI uses `actions/checkout@v7` and `actions/setup-python@v7`.
+- Development tools now need pytest 9.2, ruff 0.17.6 and mypy 2.4.1 or newer,
+  and building the package needs setuptools 84.2.1 or newer.
+- The package metadata declares its license as the SPDX expression `MIT` with
+  `LICENSE` as the license file, replacing the deprecated license table and
+  classifier that newer setuptools warns about.
+
 ## [0.2.1] - 2026-12-06
 
 A robustness release ahead of the first tests on real hardware.

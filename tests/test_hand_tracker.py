@@ -15,10 +15,15 @@ class FakeResponse(io.BytesIO):
 
 
 def model_bytes(payload: bytes = b"weights") -> bytes:
-    """A tiny stand-in for a .task bundle, which is a zip archive."""
+    """A tiny stand-in for a .task bundle, which is a zip archive.
+
+    The entry gets a fixed timestamp so two calls give the same bytes even when
+    they straddle the zip format's two-second clock tick.
+    """
     buf = io.BytesIO()
+    entry = zipfile.ZipInfo("hand_landmarks_detector.tflite", date_time=(2026, 1, 1, 0, 0, 0))
     with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr("hand_landmarks_detector.tflite", payload)
+        zf.writestr(entry, payload)
     return buf.getvalue()
 
 
