@@ -14,6 +14,7 @@ from airtouch.camera import Camera, CameraError, list_cameras
 from airtouch.config import (
     CURSOR_MODES,
     HAND_PREFERENCES,
+    LANGUAGES,
     SCROLL_MODES,
     SWIPE_ACTIONS,
     Config,
@@ -49,7 +50,9 @@ from airtouch.log import LEVELS, get_logger, setup_logging
 from airtouch.platform_checks import check_environment
 from airtouch.profiles import apply_profile, profile_names
 from airtouch.stats import SessionStats
+from airtouch.texts import text
 from airtouch.timing import FpsCounter, FrameLimiter
+from airtouch.tutorial import Tutorial
 
 log = get_logger()
 
@@ -88,6 +91,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-preview", action="store_true", help="run without the preview window")
     parser.add_argument("--no-mirror", action="store_true", help="don't mirror the camera image")
     parser.add_argument("--dry-run", action="store_true", help="print actions instead of moving the mouse")
+    parser.add_argument(
+        "--practice",
+        action="store_true",
+        help="guided practice of every gesture; nothing is really clicked (n skips a step)",
+    )
+    parser.add_argument("--lang", choices=LANGUAGES, help="language of the preview: en or id (Indonesian)")
+    parser.add_argument("--no-guide", action="store_true", help="hide the gesture guide in the preview")
     parser.add_argument("--verbose", action="store_true", help="with --dry-run, also print cursor moves")
     parser.add_argument("--margin", type=float, help="active region margin 0..0.45 (higher = more sensitive)")
     parser.add_argument(
@@ -127,7 +137,6 @@ def config_from_args(args: argparse.Namespace) -> Config:
         model_path=args.model,
         hand=args.hand,
         max_fps=args.max_fps,
-        show_preview=False if args.no_preview else None,
         mirror=False if args.no_mirror else None,
         active_region_margin=args.margin,
         smoothing_min_cutoff=args.smoothing,
@@ -138,6 +147,9 @@ def config_from_args(args: argparse.Namespace) -> Config:
         scroll_mode=args.scroll_mode,
         invert_scroll=True if args.invert_scroll else None,
         start_paused=True if args.start_paused else None,
+        language=args.lang,
+        show_guide=False if args.no_guide else None,
+        show_preview=False if args.no_preview else None,
     )
 
 
@@ -234,6 +246,29 @@ class ActionRunner:
                 self.log("AirTouch paused." if action.paused else "AirTouch resumed.")
 
 
+def guide_keys_for(cfg: Config) -> list[str]:
+    from airtouch.overlay import guide_keys
+
+    return guide_keys(cfg)
+
+
+def practice_state(tutorial: Tutorial | None) -> tuple[str | None, int, int, float] | None:
+    """What the overlay needs to show the practice step, or None outside practice."""
+    if tutorial is None:
+        return None
+    step = tutorial.current
+    key = f"step.{step.key}" if step is not None else None
+    return key, tutorial.index + 1, len(tutorial.steps), tutorial.progress
+
+
+def _log_step(tutorial: Tutorial, lang: str) -> None:
+    step = tutorial.current
+    if step is None:
+        log.info(text("practice.done", lang))
+    else:
+        log.info(f"[{tutorial.index + 1}/{len(tutorial.steps)}] {text(f'step.{step.key}', lang)}")
+
+
 def keep_on_top(cv2: Any) -> bool:
     """Keep the preview above other windows, where OpenCV supports it."""
     prop = getattr(cv2, "WND_PROP_TOPMOST", None)
@@ -246,28 +281,6 @@ def keep_on_top(cv2: Any) -> bool:
     return True
 
 
-COMMAND_MESSAGES = {
-    "close_tab": "Closed the tab",
-    "close_window": "Closed the window",
-    "new_tab": "New tab",
-    "reopen_tab": "Reopened the last closed tab",
-    "minimize": "Minimized the window",
-    "maximize": "Maximized / restored the window",
-    "back": "Back",
-    "forward": "Forward",
-    "reload": "Reload",
-    "open": "Open (double click)",
-    "show_desktop": "Show desktop",
-    "task_view": "Overview",
-    "file_manager": "File manager",
-    "copy": "Copy",
-    "paste": "Paste",
-    "undo": "Undo",
-    "enter": "Enter",
-    "escape": "Escape",
-}
-
-
 def menu_entries(cfg: Config) -> dict[str, dict[str, str]]:
     """Both gesture menus as ``{menu: {direction: command}}``."""
     return {
@@ -277,20 +290,31 @@ def menu_entries(cfg: Config) -> dict[str, dict[str, str]]:
 
 
 def action_message(action: MenuCommand, cfg: Config | None = None) -> str:
-    text = COMMAND_MESSAGES.get(action.command, action.command)
+    """What the footer says after a menu command, with an undo hint for closing a tab."""
+    lang = cfg.language if cfg is not None else "en"
+    label = text(f"cmd.{action.command}", lang)
     if action.command == "close_tab" and cfg is not None:
-        # Tell the user how to undo it, if a menu entry can.
         for menu, pose in (("nav", "pinky"), ("window", "rock")):
             for direction in ("left", "right", "up", "down"):
                 if menu_command(cfg, menu, direction) == "reopen_tab":
-                    return f"Menu: {text} ({pose} menu {direction} reopens it)"
-    return f"Menu: {text}"
+                    label = text(
+                        "msg.undo_hint",
+                        lang,
+                        label=label,
+                        pose=text(f"pose_name.{pose}", lang),
+                        direction=text(f"dir.{direction}", lang),
+                    )
+                    return text("msg.menu", lang, label=label)
+    return text("msg.menu", lang, label=label)
 
 
 def poll_preview(cv2: Any, window_seen: bool) -> tuple[str, bool]:
-    """Handle preview-window events: returns ``("quit" | "pause" | "", window_seen)``.
+    """Handle preview-window events: returns ``(command, window_seen)``.
 
-    q or Esc quits, p or Space toggles pause. Closing the window with its
+    ``command`` is ``"quit"``, ``"pause"``, ``"guide"``, ``"skip"`` or ``""``.
+
+    q or Esc quits, p or Space toggles pause, h shows or hides the gesture
+    guide and n skips a practice step. Closing the window with its
     close button quits too; some OpenCV builds report it as invisible before
     the first paint, so that only counts once the window has been seen.
     """
@@ -299,6 +323,10 @@ def poll_preview(cv2: Any, window_seen: bool) -> tuple[str, bool]:
         return "quit", window_seen
     if key in (ord("p"), ord(" ")):
         return "pause", window_seen
+    if key == ord("h"):
+        return "guide", window_seen
+    if key == ord("n"):
+        return "skip", window_seen
     if cv2.getWindowProperty(WINDOW_NAME, cv2.WND_PROP_VISIBLE) >= 1:
         return "", True
     return ("quit" if window_seen else ""), window_seen
@@ -323,18 +351,24 @@ def run(
     tracker: Any = None,
     camera: Any = None,
     clock: Callable[[], float] = time.monotonic,
+    practice: bool = False,
 ) -> int:
     """Run the capture loop until the user quits.
 
     ``controller``, ``tracker`` and ``camera`` can be passed in (tests use
     fakes); otherwise the real ones are created. Whatever was created is
     always closed again, even when startup fails half way.
+
+    ``practice`` runs the guided practice: the steps are shown in the
+    preview and nothing reaches the real mouse or keyboard.
     """
     import cv2
 
     from airtouch import overlay
     from airtouch.hand_tracker import HandTracker, select_hand
 
+    if practice:
+        dry_run = True
     if controller is None:
         if not dry_run:
             for warning in check_environment(three_finger_action=cfg.three_finger_action):
@@ -371,6 +405,12 @@ def run(
         log.info("Emergency stop: push the real mouse into a screen corner.")
 
         menus = menu_entries(cfg)
+        guide = guide_keys_for(cfg)
+        show_guide = cfg.show_guide
+        tutorial = Tutorial.for_config(cfg) if practice else None
+        if tutorial is not None:
+            log.info("Practice mode: nothing is really clicked. n skips a step, q quits.")
+            _log_step(tutorial, cfg.language)
         fps_counter = FpsCounter()
         stats = SessionStats()
         limiter = FrameLimiter(cfg.max_fps)
@@ -404,6 +444,11 @@ def run(
                             break
                         if command == "pause":
                             runner.run(engine.toggle_pause(), now)
+                        elif command == "guide":
+                            show_guide = not show_guide
+                        elif command == "skip" and tutorial is not None:
+                            tutorial.skip()
+                            _log_step(tutorial, cfg.language)
                     continue
 
                 if cfg.mirror:
@@ -440,6 +485,11 @@ def run(
                         message_until = now + MESSAGE_SECONDS
                         log.info(message)
 
+                if tutorial is not None and tutorial.update(actions, engine.snapshot, now):
+                    message = text("practice.nice", cfg.language)
+                    message_until = now + MESSAGE_SECONDS
+                    _log_step(tutorial, cfg.language)
+
                 fps = fps_counter.tick(now)
 
                 if not cfg.show_preview:
@@ -455,6 +505,9 @@ def run(
                     shown,
                     menus=menus,
                     menu_select_distance=cfg.menu_select_distance,
+                    lang=cfg.language,
+                    guide=guide if show_guide else None,
+                    practice=practice_state(tutorial),
                 )
                 cv2.imshow(WINDOW_NAME, frame)
                 command, window_seen = poll_preview(cv2, window_seen)
@@ -462,6 +515,11 @@ def run(
                     break
                 if command == "pause":
                     runner.run(engine.toggle_pause(), now)
+                elif command == "guide":
+                    show_guide = not show_guide
+                elif command == "skip" and tutorial is not None:
+                    tutorial.skip()
+                    _log_step(tutorial, cfg.language)
         except KeyboardInterrupt:
             pass
         log.info(stats.summary())
@@ -554,7 +612,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     try:
-        return run(cfg, dry_run=args.dry_run, verbose=args.verbose)
+        return run(cfg, dry_run=args.dry_run, verbose=args.verbose, practice=args.practice)
     except KeyboardInterrupt:
         # Ctrl+C before the camera loop started, e.g. during the model download.
         log.info("AirTouch stopped.")

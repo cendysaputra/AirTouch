@@ -55,6 +55,11 @@ SESSION_ARGS = [
     ["--log-level", "debug"],
     ["--log-level", "error"],
     ["--start-paused"],
+    ["--practice"],
+    ["--practice", "--lang", "id"],
+    ["--lang", "id"],
+    ["--lang", "en"],
+    ["--no-guide"],
     *(["--profile", name] for name in profile_names()),
 ]
 

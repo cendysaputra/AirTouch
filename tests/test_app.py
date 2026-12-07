@@ -224,3 +224,19 @@ def test_close_message_says_how_to_undo():
     plain = action_message(MenuCommand("window", "close_tab"), Config(nav_menu_down="none"))
     assert "reopens" not in plain
     assert action_message(MenuCommand("nav", "back")) == "Menu: Back"
+
+
+def test_practice_never_uses_the_real_mouse(monkeypatch):
+    from airtouch import app
+    from airtouch.config import Config
+
+    seen = []
+
+    def create_controller(dry_run, verbose=False):
+        seen.append(dry_run)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(app, "create_controller", create_controller)
+    with pytest.raises(RuntimeError):
+        app.run(Config(), practice=True)
+    assert seen == [True]
