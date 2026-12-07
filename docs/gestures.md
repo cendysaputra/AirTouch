@@ -143,6 +143,30 @@ The preview window stays on top of other windows by default
 corner. If you click the preview, it becomes the active window, and minimize
 will act on it.
 
+## Gesture guide and practice
+
+New to AirTouch? Two things help.
+
+The preview shows a small cheat sheet of every gesture when it starts. Press
+`h` to hide or show it, or start with `--no-guide`. The texts can be in
+Bahasa Indonesia with `--lang id` (setting `language`).
+
+`--practice` walks you through the gestures one at a time: show your hand,
+move, click, drag, right click, scroll, the window menu, the nav menu, pause
+and resume. Each step waits until it sees the gesture, then moves on. Steps
+for gestures you turned off are left out. Practice is always a dry run, so the
+mouse never moves and no shortcut is pressed. Press `n` to skip a step. With
+`--no-preview` the steps are printed in the terminal.
+
+```bash
+python -m airtouch --practice --lang id
+python -m airtouch --practice --profile beginner
+```
+
+`--profile beginner` keeps the guide on and makes everything slower and
+calmer: lower precision gain, more stabilizing, poses must be held a little
+longer, menu entries need a longer hold, and palm swipes are off.
+
 ## Pause
 
 Hold a fist for `pause_hold_seconds`. A bar in the preview shows the progress.

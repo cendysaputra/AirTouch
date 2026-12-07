@@ -115,6 +115,9 @@ current mode. Useful options:
 
 ```bash
 python -m airtouch --dry-run          # print actions instead of moving the mouse (safe first test)
+python -m airtouch --practice         # step-by-step gesture practice, never moves the mouse
+python -m airtouch --lang id          # preview texts in Bahasa Indonesia
+python -m airtouch --profile beginner # calmest settings for your first days
 python -m airtouch --camera 1         # use another webcam
 python -m airtouch --no-preview       # run without the preview window
 python -m airtouch --swipe app        # palm swipe switches apps instead of tabs
@@ -142,6 +145,7 @@ python -m airtouch --scroll-mode drag # scroll by dragging two fingers instead o
 python -m airtouch --invert-scroll    # flip the scroll direction
 python -m airtouch --no-swipe         # turn palm swipes off
 python -m airtouch --start-paused     # start paused; make a fist or press p to begin
+python -m airtouch --no-guide         # hide the gesture cheat sheet at start (h shows it)
 python -m airtouch --dry-run --verbose  # dry run that also prints every cursor move
 python -m airtouch --log-level debug --log-file airtouch.log  # detailed log for bug reports
 python -m airtouch --version
@@ -152,6 +156,8 @@ python -m airtouch --version
 | Key | Action |
 | --- | --- |
 | `p` or `Space` | Pause / resume |
+| `h` | Show / hide the gesture guide |
+| `n` | Skip the current step in `--practice` |
 | `q` or `Esc` | Quit |
 
 Emergency stop: slam the real mouse into any screen corner. pyautogui's
@@ -165,6 +171,7 @@ Start from a profile if one fits:
 | Profile | For |
 | --- | --- |
 | `default` | The standard settings (same as no profile) |
+| `beginner` | First days: calmest cursor, longer holds, guide on, swipes off |
 | `precise` | Small buttons: steadier, calmer cursor |
 | `fast` | Big screens: less hand travel, livelier cursor |
 | `classic` | The cursor of AirTouch 0.2 (no precision or stabilizer) |
