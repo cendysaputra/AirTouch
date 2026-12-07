@@ -19,14 +19,24 @@ PROFILES: dict[str, dict[str, Any]] = {
         "smoothing_min_cutoff": 0.6,
         "smoothing_beta": 5.0,
         "cursor_deadzone_px": 3,
+        "cursor_stabilizer": 0.006,
+        "precision_gain": 0.3,
         "pose_stable_frames": 4,
     },
     # Less hand travel and a snappier cursor for big screens.
     "fast": {
-        "active_region_margin": 0.22,
+        "active_region_margin": 0.25,
         "smoothing_min_cutoff": 1.5,
         "smoothing_beta": 12.0,
+        "cursor_stabilizer": 0.002,
+        "precision_gain": 0.7,
         "pose_stable_frames": 2,
+    },
+    # The cursor of AirTouch 0.2: plain pointing, no precision or stabilizer.
+    "classic": {
+        "active_region_margin": 0.15,
+        "cursor_stabilizer": 0.0,
+        "precision_gain": 1.0,
     },
     # Works like a trackpad: lift the hand out of view to re-centre.
     "trackpad": {
