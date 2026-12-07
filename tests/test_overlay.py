@@ -76,3 +76,31 @@ def test_every_menu_command_has_a_label():
     from airtouch.config import MENU_COMMANDS
 
     assert set(MENU_COMMANDS) <= set(overlay.COMMAND_LABELS)
+
+
+@pytest.mark.parametrize("lang", ["en", "id"])
+def test_guide_and_practice_draw_in_both_languages(lang):
+    from airtouch.config import Config
+
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    snapshot = GestureSnapshot(hand_visible=True, pose=Pose.POINT)
+    overlay.render(
+        frame,
+        make_hand(index=True),
+        snapshot,
+        REGION,
+        30.0,
+        lang=lang,
+        guide=overlay.guide_keys(Config()),
+        practice=("step.click", 3, 10, 0.0),
+    )
+    assert frame[50:200, -150:].any()  # the guide
+    overlay.render(frame, None, GestureSnapshot(), REGION, 30.0, lang=lang, practice=(None, 11, 10, 0.0))
+
+
+def test_guide_lists_only_switched_on_gestures():
+    from airtouch.config import Config
+
+    keys = overlay.guide_keys(Config(menu_enabled=False, swipe_enabled=False, dwell_click_enabled=True))
+    assert "guide.rock" not in keys and "guide.palm" not in keys
+    assert "guide.dwell" in keys
