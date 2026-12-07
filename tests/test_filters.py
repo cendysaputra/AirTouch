@@ -164,3 +164,134 @@ def test_relative_mapper_set_position():
 def test_relative_mapper_rejects_bad_gain():
     with pytest.raises(ValueError):
         _relative(gain=0)
+
+
+# --- Stabilizer and precision ----------------------------------------------
+
+from airtouch.filters import PrecisionGain, Stabilizer, speed_gain  # noqa: E402
+
+
+def test_stabilizer_ignores_tremor_inside_radius():
+    stab = Stabilizer(0.01)
+    assert stab(0.5, 0.5) == (0.5, 0.5)
+    for dx in (0.004, -0.006, 0.009, -0.003):
+        assert stab(0.5 + dx, 0.5) == (0.5, 0.5)
+
+
+def test_stabilizer_follows_real_moves_trailing_by_radius():
+    stab = Stabilizer(0.01)
+    stab(0.5, 0.5)
+    x, y = stab(0.6, 0.5)
+    assert x == pytest.approx(0.59)
+    assert y == pytest.approx(0.5)
+
+
+def test_stabilizer_off_and_validation():
+    stab = Stabilizer(0.0)
+    stab(0.5, 0.5)
+    assert stab(0.5001, 0.5) == (0.5001, 0.5)
+    with pytest.raises(ValueError):
+        Stabilizer(-0.1)
+
+
+def test_speed_gain_curve():
+    assert speed_gain(0.0, 0.4, 0.25, 1.0) == pytest.approx(0.4)
+    assert speed_gain(5.0, 0.4, 0.25, 1.0) == pytest.approx(1.0)
+    assert speed_gain(0.625, 0.4, 0.25, 1.0) == pytest.approx(0.7)
+    assert speed_gain(0.0, 1.0, 0.25, 1.0) == 1.0
+
+
+def _walk(gain: PrecisionGain, start: float, end: float, seconds: float, steps: int = 60, t0: float = 0.0):
+    out = gain(start, 0.5, t0)
+    for i in range(1, steps + 1):
+        u = start + (end - start) * i / steps
+        out = gain(u, 0.5, t0 + seconds * i / steps)
+    return out
+
+
+def test_precision_slow_moves_are_scaled_down():
+    pg = PrecisionGain(low_gain=0.4, max_offset=0.5)
+    # 0.05 of the region in 1 s is a slow, careful move.
+    x, _ = _walk(pg, 0.5, 0.55, 1.0)
+    assert x - 0.5 == pytest.approx(0.02, abs=0.002)
+
+
+def test_precision_fast_moves_reach_the_target():
+    pg = PrecisionGain(low_gain=0.4)
+    x, _ = _walk(pg, 0.5, 0.95, 0.3, steps=10)
+    assert x == pytest.approx(0.95, abs=0.02)
+
+
+def test_precision_offset_is_bounded_so_edges_are_reachable():
+    pg = PrecisionGain(low_gain=0.2, max_offset=0.05)
+    # Creep slowly all the way to the edge and a little past it.
+    x, _ = _walk(pg, 0.5, 1.05, 20.0, steps=400)
+    assert x == pytest.approx(1.0)
+    pg.reset()
+    x, _ = _walk(pg, 0.5, -0.05, 20.0, steps=400)
+    assert x == pytest.approx(0.0)
+
+
+def test_precision_still_hand_does_not_drift():
+    pg = PrecisionGain(low_gain=0.4)
+    _walk(pg, 0.5, 0.55, 1.0)
+    held = pg(0.55, 0.5, 1.1)
+    for i in range(30):
+        assert pg(0.55, 0.5, 1.2 + i * 0.033) == held
+
+
+def test_precision_fast_move_closes_the_gap():
+    pg = PrecisionGain(low_gain=0.4, max_offset=0.5)
+    _walk(pg, 0.5, 0.6, 2.0)  # slow: cursor lags behind the hand
+    x, _ = _walk(pg, 0.6, 0.2, 0.25, steps=8, t0=2.0)
+    assert x == pytest.approx(0.2, abs=0.03)
+
+
+def test_precision_off_is_plain_clamped_pointing():
+    pg = PrecisionGain(low_gain=1.0)
+    assert pg(0.3, 1.2, 0.0) == (0.3, 1.0)
+    assert pg(0.31, 0.5, 0.01) == (0.31, 0.5)
+
+
+def test_precision_rejects_bad_values():
+    with pytest.raises(ValueError):
+        PrecisionGain(low_gain=0.0)
+    with pytest.raises(ValueError):
+        PrecisionGain(slow_speed=1.0, fast_speed=0.5)
+    with pytest.raises(ValueError):
+        PrecisionGain(max_offset=-1)
+
+
+def test_mapper_with_precision_is_calmer_for_slow_moves_but_reaches_corners():
+    plain = make_mapper(min_cutoff=1000.0)
+    calm = make_mapper(min_cutoff=1000.0, precision_gain=0.4, stabilizer=0.004)
+    for m in (plain, calm):
+        m.map(0.5, 0.5, 0.0)
+    # Slow drift of 1 % of the frame over half a second.
+    for i in range(1, 16):
+        p = plain.map(0.5 + 0.01 * i / 15, 0.5, i / 30)
+        c = calm.map(0.5 + 0.01 * i / 15, 0.5, i / 30)
+    assert abs(c[0] - 960) < abs(p[0] - 960) / 2
+    # A quick sweep to the top-left corner still gets there.
+    for i in range(1, 11):
+        corner = calm.map(0.5 - 0.5 * i / 10, 0.5 - 0.5 * i / 10, 0.5 + i / 30)
+    assert corner == (1, 1)
+
+
+def test_relative_mapper_accelerates():
+    slow, accel = _relative(), _relative(precision_gain=0.4)
+    for m in (slow, accel):
+        m.map(0.5, 0.5, 0.0)
+    # A slow move goes less far with acceleration on ...
+    assert accel.map(0.51, 0.5, 1.0)[0] - 500 < slow.map(0.51, 0.5, 1.0)[0] - 500
+    # ... a fast one the same distance.
+    a2 = accel.map(0.61, 0.5, 1.05)[0] - accel.map(0.51, 0.5, 1.0)[0]
+    s2 = slow.map(0.61, 0.5, 1.05)[0] - slow.map(0.51, 0.5, 1.0)[0]
+    assert a2 == pytest.approx(s2, abs=2)
+
+
+def test_mapper_reset_clears_precision():
+    m = make_mapper(min_cutoff=1000.0, precision_gain=0.3)
+    m.map(0.5, 0.5, 0.0)
+    m.map(0.52, 0.5, 1.0)
+    assert m.map(0.8, 0.8, 1.1, reset=True) == (1918, 1078)
