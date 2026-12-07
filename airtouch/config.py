@@ -61,7 +61,7 @@ class Config:
     relative_gain: float = 1.5
     # Fraction of the frame ignored on every side. The remaining box maps to
     # the full screen, so a bigger margin means less hand travel.
-    active_region_margin: float = 0.15
+    active_region_margin: float = 0.2
     # Moves the active region up (negative) so pointing at the bottom of the
     # screen doesn't push the wrist out of the frame. Limited to the margin.
     active_region_shift_y: float = -0.08
@@ -71,6 +71,20 @@ class Config:
     smoothing_beta: float = 8.0
     smoothing_d_cutoff: float = 1.0
     cursor_deadzone_px: int = 2
+    # Soft dead zone, as a fraction of the active region: hand tremor smaller
+    # than this never moves the cursor; real moves pass through. 0 = off.
+    cursor_stabilizer: float = 0.004
+    # Precision: while the hand moves slowly the cursor moves only this much
+    # of the hand's movement (fine aiming); fast moves get the full movement,
+    # so the screen corners stay in reach. 1.0 = off (plain pointing).
+    precision_gain: float = 0.45
+    # Hand speeds, in active regions per second, where precision starts to
+    # fade out (slow) and is fully off (fast).
+    precision_slow_speed: float = 0.25
+    precision_fast_speed: float = 1.0
+    # Absolute mode: how far (fraction of the active region) the cursor may
+    # lag behind the hand after slow moves before it is pulled along.
+    precision_max_offset: float = 0.1
 
     # --- Pose detection -----------------------------------------------------
     # Ignore hands smaller than this (wrist to middle knuckle, as a fraction of
@@ -168,6 +182,14 @@ class Config:
         check(self.smoothing_beta >= 0, "smoothing_beta must be 0 or more")
         check(self.smoothing_d_cutoff > 0, "smoothing_d_cutoff must be positive")
         check(self.cursor_deadzone_px >= 0, "cursor_deadzone_px must be 0 or more")
+        check(0.0 <= self.cursor_stabilizer < 0.1, "cursor_stabilizer must be 0..0.1")
+        check(0.05 <= self.precision_gain <= 1.0, "precision_gain must be 0.05..1 (1 = off)")
+        check(self.precision_slow_speed >= 0, "precision_slow_speed must be 0 or more")
+        check(
+            self.precision_fast_speed > self.precision_slow_speed,
+            "precision_fast_speed must be larger than precision_slow_speed",
+        )
+        check(0.0 <= self.precision_max_offset <= 0.3, "precision_max_offset must be 0..0.3")
         check(0.0 <= self.min_hand_size < 0.5, "min_hand_size must be 0..0.5")
         check(self.finger_extend_ratio > 1.0, "finger_extend_ratio must be above 1.0")
         check(self.pose_stable_frames >= 1, "pose_stable_frames must be 1 or more")

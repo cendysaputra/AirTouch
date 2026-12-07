@@ -50,6 +50,11 @@ def test_ints_are_accepted_for_floats():
         {"active_region_shift_y": -0.5},
         {"finger_extend_ratio": 0.9},
         {"pose_stable_frames": 0},
+        {"precision_gain": 0.0},
+        {"precision_gain": 1.5},
+        {"precision_slow_speed": 1.0, "precision_fast_speed": 0.5},
+        {"precision_max_offset": 0.5},
+        {"cursor_stabilizer": -0.01},
     ],
 )
 def test_invalid_values_are_rejected(changes):
