@@ -13,6 +13,8 @@ Gestures
 * THREE  (index + middle + ring up) -> raise/lower the hand to zoom or change volume
 * PALM   (four fingers up) + swipe  -> previous / next tab, app or desktop;
                                        up = overview, down = show desktop
+* ROCK   (index + pinky up) + move  -> window menu: close tab, new tab, maximize, minimize
+* PINKY  (pinky up, "call me")      -> navigation menu: back, forward, open, reopen tab
 * FIST   held                       -> pause / resume
 * POINT  held still (optional)      -> dwell click, for people who can't pinch
 """
@@ -24,7 +26,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from airtouch import landmarks as lm
-from airtouch.config import Config
+from airtouch.config import DANGEROUS_COMMANDS, Config, menu_command
 
 
 class Pose(str, Enum):
@@ -34,6 +36,11 @@ class Pose(str, Enum):
     THREE = "three"
     PALM = "palm"
     FIST = "fist"
+    ROCK = "rock"  # index + pinky up: window menu
+    PINKY = "pinky"  # pinky up (thumb free, so "call me" works too): navigation menu
+
+
+MENU_POSES = {Pose.ROCK: "window", Pose.PINKY: "nav"}
 
 
 # --- Actions ----------------------------------------------------------------
@@ -88,7 +95,31 @@ class PauseChanged:
     paused: bool
 
 
-Action = MoveCursor | Click | MouseDown | MouseUp | Scroll | HScroll | Adjust | Swipe | PauseChanged
+@dataclass(frozen=True)
+class MenuCommand:
+    """An entry of a gesture menu was held long enough."""
+
+    menu: str  # "window" or "nav"
+    command: str  # one of config.MENU_COMMANDS
+
+
+Action = (
+    MoveCursor | Click | MouseDown | MouseUp | Scroll | HScroll | Adjust | Swipe | PauseChanged | MenuCommand
+)
+
+
+@dataclass(frozen=True)
+class MenuState:
+    """An open gesture menu, for the overlay."""
+
+    menu: str  # "window" or "nav"
+    anchor: tuple[float, float]  # where the menu opened (frame coordinates)
+    offset: tuple[float, float]  # hand position relative to the anchor
+    choice: str | None = None  # "left", "right", "up", "down" or None (centre)
+    command: str = "none"
+    progress: float = 0.0  # 0..1 while an entry is held
+    danger: bool = False  # the chosen entry closes something
+    done: bool = False  # the chosen entry just ran; back to the centre to re-arm
 
 
 @dataclass(frozen=True)
@@ -105,6 +136,7 @@ class GestureSnapshot:
     paused: bool = False
     pause_progress: float = 0.0  # 0..1 while a fist is being held
     dwell_progress: float = 0.0  # 0..1 while the pointing finger holds still
+    menu: MenuState | None = None
 
 
 def classify_pose(fingers: lm.FingerStates, index_reach: float, min_reach: float) -> Pose:
@@ -118,6 +150,10 @@ def classify_pose(fingers: lm.FingerStates, index_reach: float, min_reach: float
         return Pose.THREE
     if index and not middle and not ring and not pinky:
         return Pose.POINT
+    if index and not middle and not ring and pinky:
+        return Pose.ROCK
+    if not index and not middle and not ring and pinky:
+        return Pose.PINKY
     if not (index or middle or ring or pinky) and index_reach < min_reach:
         return Pose.FIST
     return Pose.NONE
@@ -145,6 +181,11 @@ class GestureEngine:
     _dwell_start: float
     _dwell_fired: bool
     _three_next_t: float
+    _menu: str | None
+    _menu_anchor: tuple[float, float]
+    _menu_choice: str | None
+    _menu_choice_t: float
+    _menu_done: bool
 
     def __init__(self, config: Config | None = None) -> None:
         self.config = (config or Config()).validate()
@@ -226,6 +267,8 @@ class GestureEngine:
         actions += self._update_scroll(hand, pose, dt)
         actions += self._update_three(hand, pose, t)
         actions += self._update_swipe(hand, pose, t)
+        menu_actions, menu_state = self._update_menu(hand, pose, t)
+        actions += menu_actions
 
         cursor_frozen = not self._dragging and (
             self._pinch_button is not None
@@ -264,6 +307,7 @@ class GestureEngine:
             paused=False,
             pause_progress=self._pause_progress(t),
             dwell_progress=dwell_progress,
+            menu=menu_state,
         )
         return actions
 
@@ -295,6 +339,11 @@ class GestureEngine:
         self._dwell_start = 0.0
         self._dwell_fired = False
         self._cursor_reset = True
+        self._menu = None
+        self._menu_anchor = (0.0, 0.0)
+        self._menu_choice = None
+        self._menu_choice_t = 0.0
+        self._menu_done = False
 
     def _on_no_hand(self, t: float) -> list[Action]:
         grace = self.config.hand_lost_grace_seconds
@@ -356,7 +405,7 @@ class GestureEngine:
         middle_ratio = lm.normalized_distance(hand, lm.THUMB_TIP, lm.MIDDLE_TIP, aspect)
 
         if self._pinch_button is None:
-            if pose in (Pose.SCROLL, Pose.PALM):
+            if pose in (Pose.SCROLL, Pose.PALM, Pose.ROCK, Pose.PINKY):
                 return actions
             if not (cfg.click_enabled or cfg.drag_enabled):
                 return actions
@@ -530,6 +579,50 @@ class GestureEngine:
             history.clear()
             return [Swipe("up" if dy < 0 else "down")]
         return []
+
+    def _update_menu(self, hand: lm.Landmarks, pose: Pose, t: float) -> tuple[list[Action], MenuState | None]:
+        """Window and navigation menus: pick an entry by moving, run it by holding."""
+        cfg = self.config
+        menu = MENU_POSES.get(pose)
+        if not cfg.menu_enabled or menu is None or self._pinch_button is not None or self._dragging:
+            self._menu = None
+            return [], None
+
+        cx, cy = lm.palm_center(hand)
+        if self._menu != menu:
+            # The menu opens where the hand is now.
+            self._menu = menu
+            self._menu_anchor = (cx, cy)
+            self._menu_choice = None
+            self._menu_done = False
+        ax, ay = self._menu_anchor
+        dx, dy = cx - ax, cy - ay
+
+        choice: str | None = None
+        horizontal = ("right" if dx > 0 else "left") if abs(dx) >= abs(dy) else None
+        if max(abs(dx), abs(dy)) >= cfg.menu_select_distance:
+            choice = horizontal or ("down" if dy > 0 else "up")
+        elif max(abs(dx), abs(dy)) < cfg.menu_select_distance / 2:
+            # Back in the centre: the next entry may run again.
+            self._menu_done = False
+
+        if choice != self._menu_choice:
+            self._menu_choice = choice
+            self._menu_choice_t = t
+        command = menu_command(cfg, menu, choice) if choice else "none"
+        danger = command in DANGEROUS_COMMANDS
+
+        def state(progress: float = 0.0) -> MenuState:
+            return MenuState(menu, (ax, ay), (dx, dy), choice, command, progress, danger, self._menu_done)
+
+        if choice is None or command == "none" or self._menu_done:
+            return [], state()
+        hold = cfg.menu_danger_seconds if danger else cfg.menu_confirm_seconds
+        progress = min(1.0, (t - self._menu_choice_t) / hold)
+        if progress < 1.0:
+            return [], state(progress)
+        self._menu_done = True
+        return [MenuCommand(menu, command)], state(1.0)
 
 
 def _finger_reach(hand: lm.Landmarks, mcp: int, tip: int, aspect: float) -> float:
