@@ -182,3 +182,45 @@ def test_create_mapper_follows_cursor_mode():
 def test_cursor_mode_flag():
     cfg = config_from_args(build_parser().parse_args(["--cursor-mode", "relative"]))
     assert cfg.cursor_mode == "relative"
+
+
+def test_keep_on_top_sets_the_topmost_property_when_opencv_has_it():
+    from airtouch.app import WINDOW_NAME, keep_on_top
+
+    class Cv2:
+        WND_PROP_TOPMOST = 5
+
+        def __init__(self):
+            self.calls = []
+
+        def setWindowProperty(self, *args):
+            self.calls.append(args)
+
+    cv2 = Cv2()
+    assert keep_on_top(cv2) is True
+    assert cv2.calls == [(WINDOW_NAME, 5, 1)]
+    assert keep_on_top(object()) is False
+
+
+def test_keep_on_top_survives_builds_without_support():
+    from airtouch.app import keep_on_top
+
+    class Cv2:
+        WND_PROP_TOPMOST = 5
+
+        def setWindowProperty(self, *args):
+            raise RuntimeError("not supported")
+
+    assert keep_on_top(Cv2()) is False
+
+
+def test_close_message_says_how_to_undo():
+    from airtouch.app import action_message
+    from airtouch.config import Config
+    from airtouch.gestures import MenuCommand
+
+    text = action_message(MenuCommand("window", "close_tab"), Config())
+    assert "pinky menu down" in text
+    plain = action_message(MenuCommand("window", "close_tab"), Config(nav_menu_down="none"))
+    assert "reopens" not in plain
+    assert action_message(MenuCommand("nav", "back")) == "Menu: Back"
