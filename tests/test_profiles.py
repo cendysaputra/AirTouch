@@ -49,3 +49,14 @@ def test_config_file_must_be_an_object(tmp_path):
     path.write_text("[1, 2]")
     with pytest.raises(ConfigError, match="JSON object"):
         Config.load(path)
+
+
+def test_classic_profile_turns_the_cursor_helpers_off():
+    cfg = apply_profile(Config(), "classic")
+    assert cfg.precision_gain == 1.0
+    assert cfg.cursor_stabilizer == 0.0
+    assert cfg.active_region_margin == 0.15
+
+
+def test_precise_profile_is_calmer_than_the_default():
+    assert apply_profile(Config(), "precise").precision_gain < Config().precision_gain

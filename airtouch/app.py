@@ -84,6 +84,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--smoothing", type=float, help="cursor filter cutoff (lower = smoother, higher = snappier)"
     )
     parser.add_argument(
+        "--precision",
+        type=float,
+        metavar="GAIN",
+        help="cursor gain for slow, careful moves 0.05..1 (lower = calmer, 1 = off; default 0.45)",
+    )
+    parser.add_argument(
         "--cursor-mode", choices=CURSOR_MODES, help="absolute (point at the screen) or relative (trackpad)"
     )
     parser.add_argument("--swipe", choices=SWIPE_ACTIONS, help="what a palm swipe switches")
@@ -115,6 +121,7 @@ def config_from_args(args: argparse.Namespace) -> Config:
         mirror=False if args.no_mirror else None,
         active_region_margin=args.margin,
         smoothing_min_cutoff=args.smoothing,
+        precision_gain=args.precision,
         cursor_mode=args.cursor_mode,
         swipe_action=args.swipe,
         swipe_enabled=False if args.no_swipe else None,
@@ -137,6 +144,10 @@ def create_mapper(cfg: Config, screen_width: int, screen_height: int) -> CursorM
             d_cutoff=cfg.smoothing_d_cutoff,
             deadzone_px=cfg.cursor_deadzone_px,
             gain=cfg.relative_gain,
+            stabilizer=cfg.cursor_stabilizer,
+            precision_gain=cfg.precision_gain,
+            precision_slow_speed=cfg.precision_slow_speed,
+            precision_fast_speed=cfg.precision_fast_speed,
         )
     return CursorMapper(
         screen_width,
@@ -147,6 +158,11 @@ def create_mapper(cfg: Config, screen_width: int, screen_height: int) -> CursorM
         beta=cfg.smoothing_beta,
         d_cutoff=cfg.smoothing_d_cutoff,
         deadzone_px=cfg.cursor_deadzone_px,
+        stabilizer=cfg.cursor_stabilizer,
+        precision_gain=cfg.precision_gain,
+        precision_slow_speed=cfg.precision_slow_speed,
+        precision_fast_speed=cfg.precision_fast_speed,
+        precision_max_offset=cfg.precision_max_offset,
     )
 
 

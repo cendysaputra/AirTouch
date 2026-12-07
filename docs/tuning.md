@@ -12,12 +12,28 @@ Change one thing at a time, and keep what helps in a config file
 
 ## The cursor
 
+Since 0.3 the cursor has two helpers that are on by default:
+
+- **Precision:** while your hand moves slowly, the cursor moves only
+  `precision_gain` (0.45) of the way, so small targets are easy to hit. Quick
+  moves get the full movement, so the corners stay in reach with a big
+  `active_region_margin`. `--precision 0.3` is calmer, `--precision 1` turns it
+  off.
+- **Stabilizer:** hand tremor smaller than `cursor_stabilizer` never reaches
+  the cursor.
+
+`--profile classic` brings back the cursor of 0.2 (no precision, no stabilizer,
+margin 0.15).
+
 | Symptom | Try |
 | --- | --- |
-| Shaky when the hand is still | `smoothing_min_cutoff` 0.6, or `--profile precise` |
+| Too sensitive, the cursor jumps around | `--precision 0.3` (or 0.25), or `--profile precise` |
+| Feels sluggish when aiming | `--precision 0.6`, or `precision_slow_speed` 0.15 |
+| Cursor ends up away from the fingertip | `precision_max_offset` 0.05 |
+| Shaky when the hand is still | `cursor_stabilizer` 0.006, `smoothing_min_cutoff` 0.6, or `--profile precise` |
 | Feels late on quick moves | `smoothing_beta` 12, or `smoothing_min_cutoff` 1.5 |
-| Can't reach the screen edges | `active_region_margin` 0.2 to 0.25 |
-| Too sensitive, hard to hit small things | `active_region_margin` 0.1, or `cursor_mode` `"relative"` with `relative_gain` 1.0 |
+| Can't reach the screen edges | `active_region_margin` 0.25, or move the hand faster toward the edge |
+| Hard to hit small things | lower `--precision` first; `active_region_margin` 0.15 costs more hand travel |
 | Wrist leaves the frame when pointing at the taskbar | `active_region_shift_y` -0.12 |
 | Small "drift" while holding still | `cursor_deadzone_px` 3 or 4 |
 

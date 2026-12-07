@@ -43,6 +43,8 @@ SESSION_ARGS = [
     ["--verbose"],
     ["--margin", "0.2"],
     ["--smoothing", "0.6"],
+    ["--precision", "0.3"],
+    ["--precision", "1"],
     ["--cursor-mode", "relative"],
     ["--cursor-mode", "absolute"],
     ["--swipe", "app"],
