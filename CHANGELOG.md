@@ -6,6 +6,28 @@ All notable changes to AirTouch are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Easier for people who are new to AirTouch, after the first test on Windows.
+
+### Added
+- Gesture menus. Rock pose (index + pinky) opens a window menu: close tab, new
+  tab, maximize, minimize. Pinky pose opens a navigation menu: back, forward,
+  open (double click), reopen closed tab. Move the hand towards an entry and
+  hold it to run it. Close needs a longer hold and runs once per hold.
+  Every entry can be changed in the config.
+- Native minimize and maximize on Windows, and a preview window that stays on top.
+- A gesture cheat sheet in the preview (`h` toggles it, `--no-guide` hides it).
+- `--practice`: a step-by-step gesture tour that never moves the mouse.
+- `--lang id`: preview texts in Bahasa Indonesia.
+- `--precision` and the settings `precision_gain`, `cursor_stabilizer` and friends.
+- Profiles `beginner` and `classic`.
+
+### Changed
+- The cursor is much calmer. Slow hand moves are scaled down for precise aiming,
+  fast moves still reach every screen edge, and a still hand no longer jitters.
+- `active_region_margin` defaults to 0.2 (was 0.15), so less hand travel is needed.
+
 ### Changed
 
 - CI uses `actions/checkout@v7` and `actions/setup-python@v7`.
@@ -96,7 +118,8 @@ A robustness release ahead of the first tests on real hardware.
 - JSON configuration, command line flags and a dry-run mode.
 - Unit tests with synthetic hands.
 
-[Unreleased]: https://github.com/cendysaputra/AirTouch/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/cendysaputra/AirTouch/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/cendysaputra/AirTouch/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/cendysaputra/AirTouch/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/cendysaputra/AirTouch/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/cendysaputra/AirTouch/commits/main

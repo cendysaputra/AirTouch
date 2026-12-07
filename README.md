@@ -10,7 +10,7 @@ gestures, and turns them into real mouse and keyboard input: move the cursor,
 click, drag, right click, scroll in both directions, zoom, switch tabs, apps
 and desktops, and pause, all without touching anything.
 
-> Status: v0.2.1. 318 tests cover the gesture logic and run every gesture,
+> Status: v0.3.0. 453 tests cover the gesture logic and run every gesture,
 > option and profile through the whole app loop with synthetic hands, and CI
 > installs the real MediaPipe model on Windows, macOS and Linux. It still needs
 > tuning on real webcams. See [plan.md](plan.md) for the roadmap.
@@ -109,6 +109,25 @@ work as normal, but actions are only printed in the terminal:
 ```bash
 python -m airtouch --dry-run
 ```
+
+### New to AirTouch? Start here
+
+Practise the gestures first. Practice mode shows one gesture at a time,
+waits until it sees you do it, and never moves the mouse (`n` skips a step):
+
+```bash
+python -m airtouch --practice --lang id
+```
+
+Then use it for real with the calmest settings:
+
+```bash
+python -m airtouch --profile beginner --lang id
+```
+
+On Windows, activate the virtual environment first (`.venv\Scripts\activate`).
+If the cursor still feels too quick, try `--precision 0.3`; if you have to
+reach too far for the corners, try `--margin 0.25`.
 
 A preview window opens with your hand skeleton, the active region and the
 current mode. Useful options:

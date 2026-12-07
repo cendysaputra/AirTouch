@@ -104,8 +104,11 @@ webcam ──► HandTracker ──► GestureEngine ──► actions ──►
 - [x] M5c — v0.2.1: robustness pass (camera dropouts, native horizontal scroll, model
   download checks, dependency pins, friendly startup errors, `--check`, end-to-end tests,
   fresh-install CI on three OSes)
+- [x] M5d — v0.3.0: calmer cursor (precision gain, stabilizer), gesture menus for
+  tabs and windows, on-screen gesture guide, practice mode, Indonesian texts,
+  `beginner` profile
 - [ ] M6 — Try it on real hardware on Windows, macOS and Linux and tune defaults
-- [ ] M7 — Optional: calibration wizard, on-screen gesture hints, tray icon
+- [ ] M7 — Optional: calibration wizard, tray icon
 - [ ] M8 — Optional: packaged builds (PyInstaller)
 - [ ] M9 — Optional: record and replay landmark sessions to tune gestures offline
 
