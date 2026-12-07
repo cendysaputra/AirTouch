@@ -11,13 +11,22 @@ from typing import Any
 
 from airtouch import __version__
 from airtouch.camera import Camera, CameraError, list_cameras
-from airtouch.config import CURSOR_MODES, HAND_PREFERENCES, SCROLL_MODES, SWIPE_ACTIONS, Config, ConfigError
+from airtouch.config import (
+    CURSOR_MODES,
+    HAND_PREFERENCES,
+    SCROLL_MODES,
+    SWIPE_ACTIONS,
+    Config,
+    ConfigError,
+    menu_command,
+)
 from airtouch.controller import (
     Controller,
     DryRunController,
     FailSafeTriggered,
     PyAutoGuiController,
     adjust_keys,
+    run_menu_command,
     swipe_hotkey,
     vertical_swipe_hotkey,
 )
@@ -28,6 +37,7 @@ from airtouch.gestures import (
     Click,
     GestureEngine,
     HScroll,
+    MenuCommand,
     MouseDown,
     MouseUp,
     MoveCursor,
@@ -213,11 +223,68 @@ class ActionRunner:
                     self.controller.hotkey(vertical_swipe_hotkey(action.direction))
                 else:
                     self.controller.hotkey(swipe_hotkey(self.cfg.swipe_action, action.direction))
+            elif isinstance(action, MenuCommand):
+                run_menu_command(self.controller, action.command)
+                if action.command == "open":
+                    self._last_pos = None
             elif isinstance(action, PauseChanged):
                 if action.paused:
                     self.controller.release_all()
                 self._last_pos = None
                 self.log("AirTouch paused." if action.paused else "AirTouch resumed.")
+
+
+def keep_on_top(cv2: Any) -> bool:
+    """Keep the preview above other windows, where OpenCV supports it."""
+    prop = getattr(cv2, "WND_PROP_TOPMOST", None)
+    if prop is None:
+        return False
+    try:
+        cv2.setWindowProperty(WINDOW_NAME, prop, 1)
+    except Exception:  # some builds (e.g. GTK) don't support it
+        return False
+    return True
+
+
+COMMAND_MESSAGES = {
+    "close_tab": "Closed the tab",
+    "close_window": "Closed the window",
+    "new_tab": "New tab",
+    "reopen_tab": "Reopened the last closed tab",
+    "minimize": "Minimized the window",
+    "maximize": "Maximized / restored the window",
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "open": "Open (double click)",
+    "show_desktop": "Show desktop",
+    "task_view": "Overview",
+    "file_manager": "File manager",
+    "copy": "Copy",
+    "paste": "Paste",
+    "undo": "Undo",
+    "enter": "Enter",
+    "escape": "Escape",
+}
+
+
+def menu_entries(cfg: Config) -> dict[str, dict[str, str]]:
+    """Both gesture menus as ``{menu: {direction: command}}``."""
+    return {
+        menu: {d: menu_command(cfg, menu, d) for d in ("left", "right", "up", "down")}
+        for menu in ("window", "nav")
+    }
+
+
+def action_message(action: MenuCommand, cfg: Config | None = None) -> str:
+    text = COMMAND_MESSAGES.get(action.command, action.command)
+    if action.command == "close_tab" and cfg is not None:
+        # Tell the user how to undo it, if a menu entry can.
+        for menu, pose in (("nav", "pinky"), ("window", "rock")):
+            for direction in ("left", "right", "up", "down"):
+                if menu_command(cfg, menu, direction) == "reopen_tab":
+                    return f"Menu: {text} ({pose} menu {direction} reopens it)"
+    return f"Menu: {text}"
 
 
 def poll_preview(cv2: Any, window_seen: bool) -> tuple[str, bool]:
@@ -303,6 +370,7 @@ def run(
             log.info("No preview window: press Ctrl+C here to quit. Hold a fist to pause.")
         log.info("Emergency stop: push the real mouse into a screen corner.")
 
+        menus = menu_entries(cfg)
         fps_counter = FpsCounter()
         stats = SessionStats()
         limiter = FrameLimiter(cfg.max_fps)
@@ -311,6 +379,8 @@ def run(
         if cfg.show_preview:
             cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
             window_open = True
+            if cfg.preview_on_top:
+                keep_on_top(cv2)
 
         try:
             while True:
@@ -365,6 +435,10 @@ def run(
                         target = cfg.swipe_action if action.direction in ("next", "previous") else ""
                         message = f"Swipe: {action.direction} {target}".strip()
                         message_until = now + MESSAGE_SECONDS
+                    elif isinstance(action, MenuCommand):
+                        message = action_message(action, cfg)
+                        message_until = now + MESSAGE_SECONDS
+                        log.info(message)
 
                 fps = fps_counter.tick(now)
 
@@ -372,7 +446,16 @@ def run(
                     continue
 
                 shown = message if now < message_until else ""
-                overlay.render(frame, hand, engine.snapshot, mapper.active_region, fps, shown)
+                overlay.render(
+                    frame,
+                    hand,
+                    engine.snapshot,
+                    mapper.active_region,
+                    fps,
+                    shown,
+                    menus=menus,
+                    menu_select_distance=cfg.menu_select_distance,
+                )
                 cv2.imshow(WINDOW_NAME, frame)
                 command, window_seen = poll_preview(cv2, window_seen)
                 if command == "quit":

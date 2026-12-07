@@ -53,6 +53,9 @@ class FakePyAutoGui(types.ModuleType):
     def hotkey(self, *a, **k):
         self._record("hotkey", *a, **k)
 
+    def doubleClick(self, *a, **k):
+        self._record("doubleClick", *a, **k)
+
     def failSafeCheck(self):
         if self.fail:
             raise self.FailSafeException("corner")
@@ -168,3 +171,69 @@ def test_dry_run_records_and_logs():
 )
 def test_current_platform(name, expected):
     assert current_platform(name) == expected
+
+
+# --- Gesture-menu commands --------------------------------------------------
+
+from airtouch.config import MENU_COMMANDS  # noqa: E402
+from airtouch.controller import menu_hotkey, run_menu_command  # noqa: E402
+
+
+@pytest.mark.parametrize("platform", ["windows", "mac", "linux"])
+@pytest.mark.parametrize("command", [c for c in MENU_COMMANDS if c not in ("none", "open")])
+def test_every_menu_command_has_keys_on_every_platform(command, platform):
+    keys = menu_hotkey(command, platform)
+    assert keys and all(isinstance(k, str) and k for k in keys)
+
+
+def test_menu_hotkeys_follow_the_platform():
+    assert menu_hotkey("close_tab", "windows") == ("ctrl", "w")
+    assert menu_hotkey("close_tab", "mac") == ("command", "w")
+    assert menu_hotkey("close_window", "windows") == ("alt", "f4")
+    assert menu_hotkey("back", "linux") == ("alt", "left")
+    assert menu_hotkey("minimize", "mac") == ("command", "m")
+    with pytest.raises(ValueError):
+        menu_hotkey("explode", "windows")
+
+
+def test_open_is_a_double_click():
+    dry = DryRunController(log=lambda _: None)
+    run_menu_command(dry, "open", "windows")
+    assert dry.events == [("double_click", "left")]
+
+
+def test_none_does_nothing():
+    dry = DryRunController(log=lambda _: None)
+    run_menu_command(dry, "none", "windows")
+    assert dry.events == []
+
+
+def test_minimize_uses_the_native_window_call_when_there_is_one(fake_pg):
+    seen = []
+    ctl = PyAutoGuiController(platform="windows", native_window=lambda c: seen.append(c) or True)
+    run_menu_command(ctl, "minimize", "windows")
+    assert seen == ["minimize"]
+    assert not [c for c in fake_pg.calls if c[0] == "hotkey"]
+
+
+def test_minimize_falls_back_to_the_hotkey(fake_pg):
+    ctl = PyAutoGuiController(platform="windows", native_window=lambda c: False)
+    run_menu_command(ctl, "minimize", "windows")
+    assert fake_pg.calls[-1][1] == ("win", "down")
+
+
+def test_linux_has_no_native_window_call(fake_pg):
+    ctl = PyAutoGuiController(platform="linux")
+    assert ctl.window_command("minimize") is False
+
+
+def test_double_click_goes_through_pyautogui(fake_pg):
+    PyAutoGuiController(platform="linux").double_click()
+    assert fake_pg.calls[-1] == ("doubleClick", (), {"button": "left", "_pause": False})
+
+
+def test_native_window_call_respects_the_failsafe(fake_pg):
+    ctl = PyAutoGuiController(platform="windows", native_window=lambda c: True)
+    fake_pg.fail = True
+    with pytest.raises(FailSafeTriggered):
+        ctl.window_command("minimize")

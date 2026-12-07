@@ -18,6 +18,8 @@ so the gestures work the same close to the camera and further away.
 | Two fingers | Index + middle up | Scroll (up/down and sideways) |
 | Three fingers | Index + middle + ring up | Zoom or volume |
 | Open palm | All fingers up, move quickly | Swipe left/right/up/down |
+| Rock 🤘 | Index + pinky up, move the hand, hold | Window menu: close tab, new tab, maximize, minimize |
+| Pinky 🤙 | Only the pinky up (thumb may stick out), move, hold | Navigation menu: back, forward, open, reopen tab |
 | Fist | All fingers folded, held for 1 s | Pause / resume |
 | Point, held still | Optional, off by default | Dwell click |
 
@@ -95,6 +97,51 @@ before lowering it.
 | Down | Win+D (show desktop) | Ctrl+Down (app windows) | Super+D |
 
 `swipe_invert` swaps left and right.
+
+## Gesture menus
+
+Two hand shapes open a small menu instead of doing something straight away.
+The menu appears in the preview around your hand, so you always see what each
+direction does:
+
+1. Make the shape. The menu opens where your hand is (nothing happens yet).
+2. Move the whole hand left, right, up or down, about the width of two fingers
+   (`menu_select_distance`). That entry lights up.
+3. Hold it there. A ring fills up; when it is full the command runs.
+4. To cancel, move back to the middle or change the hand shape.
+
+| | Rock 🤘 (index + pinky): window menu | Pinky 🤙: navigation menu |
+| --- | --- | --- |
+| Left | Close the tab (Ctrl+W, also closes a File Explorer window) | Back (Alt+Left) |
+| Right | New tab (Ctrl+T) | Forward (Alt+Right) |
+| Up | Maximize, or restore if already maximized | Open: double click what is under the cursor (a folder, a file) |
+| Down | Minimize the active window | Reopen the last closed tab (Ctrl+Shift+T) |
+
+On macOS Cmd replaces Ctrl, and back/forward are Cmd+[ and Cmd+].
+
+Safety:
+
+- Entries run after `menu_confirm_seconds` (0.6 s). Closing needs
+  `menu_danger_seconds` (1.2 s) and the ring turns red, so a passing hand
+  can't close anything.
+- Each entry runs once per hold. Go back to the middle to run it again (handy
+  for "back, back, back").
+- Closed a tab by mistake? Pinky menu down brings it back.
+- The cursor doesn't move while a menu is open, so "open" double clicks where
+  you last pointed.
+
+Every direction can be changed, e.g. `"window_menu_left": "close_window"` for
+Alt+F4. The full list of commands is in [configuration](configuration.md#gesture-menus).
+
+Minimize and maximize act on the active window. On Windows AirTouch asks the
+system directly (Win+Down alone only restores a maximized window); elsewhere
+it presses the usual shortcut (Cmd+M, or Super+H on Linux). Maximize on macOS
+toggles full screen.
+
+The preview window stays on top of other windows by default
+(`preview_on_top`), so you can see the menu while you work. Drag it to a
+corner. If you click the preview, it becomes the active window, and minimize
+will act on it.
 
 ## Pause
 

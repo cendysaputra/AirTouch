@@ -8,7 +8,7 @@ np = pytest.importorskip("numpy")
 pytest.importorskip("cv2")
 
 from airtouch import overlay  # noqa: E402
-from airtouch.gestures import GestureSnapshot, Pose  # noqa: E402
+from airtouch.gestures import GestureSnapshot, MenuState, Pose  # noqa: E402
 from tests.synthetic import make_hand  # noqa: E402
 
 REGION = (0.15, 0.1, 0.85, 0.8)
@@ -48,3 +48,31 @@ def test_every_pose_has_a_label():
     for pose in Pose:
         if pose is not Pose.NONE:
             assert pose in overlay.POSE_LABELS
+
+
+MENUS = {
+    "window": {"left": "close_tab", "right": "new_tab", "up": "maximize", "down": "minimize"},
+    "nav": {"left": "back", "right": "forward", "up": "open", "down": "none"},
+}
+
+
+@pytest.mark.parametrize(
+    "menu",
+    [
+        MenuState("window", (0.5, 0.5), (0.0, 0.0)),
+        MenuState("window", (0.5, 0.5), (-0.1, 0.0), "left", "close_tab", 0.5, danger=True),
+        MenuState("nav", (0.1, 0.9), (0.0, -0.1), "up", "open", 1.0, done=True),
+        MenuState("nav", (0.9, 0.1), (0.0, 0.1), "down", "none"),
+    ],
+)
+def test_menus_draw_without_errors(menu):
+    frame = _frame()
+    snapshot = GestureSnapshot(hand_visible=True, pose=Pose.ROCK, menu=menu)
+    overlay.render(frame, make_hand(index=True, pinky=True), snapshot, REGION, 30.0, menus=MENUS)
+    assert frame.any()
+
+
+def test_every_menu_command_has_a_label():
+    from airtouch.config import MENU_COMMANDS
+
+    assert set(MENU_COMMANDS) <= set(overlay.COMMAND_LABELS)

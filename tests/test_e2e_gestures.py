@@ -127,3 +127,24 @@ def test_start_paused_ignores_everything_until_resumed():
     script = frames(syn.point(), 8) + frames(syn.pinch_index(), 4) + frames(syn.point(), 8)
     controller, _, _ = run_script(script, start_paused=True)
     assert controller.events == []
+
+
+def test_rock_pose_held_left_closes_the_tab():
+    from airtouch.controller import menu_hotkey
+
+    script = seconds(syn.rock(cx=0.5), 0.3) + seconds(syn.rock(cx=0.38), 1.6)
+    controller, _, _ = run_script(script)
+    assert of_kind(controller, "hotkey") == [("hotkey", menu_hotkey("close_tab", current_platform()))]
+    assert not of_kind(controller, "click")
+
+
+def test_rock_pose_moved_left_briefly_closes_nothing():
+    script = seconds(syn.rock(cx=0.5), 0.3) + seconds(syn.rock(cx=0.38), 0.6) + seconds(syn.rock(cx=0.5), 1.0)
+    controller, _, _ = run_script(script)
+    assert of_kind(controller, "hotkey") == []
+
+
+def test_pinky_up_opens_with_a_double_click():
+    script = seconds(syn.pinky(cy=0.7), 0.3) + seconds(syn.pinky(cy=0.58), 1.0)
+    controller, _, _ = run_script(script)
+    assert of_kind(controller, "double_click") == [("double_click", "left")]

@@ -96,3 +96,13 @@ def pinch_index(**kw) -> list[Point]:
 
 def pinch_middle(**kw) -> list[Point]:
     return make_hand(pinch="middle", **kw)
+
+
+def rock(**kw) -> list[Point]:
+    """Index and pinky up: opens the window menu."""
+    return make_hand(index=True, pinky=True, **kw)
+
+
+def pinky(**kw) -> list[Point]:
+    """Pinky up, with the thumb out like a "call me" hand: opens the navigation menu."""
+    return make_hand(pinky=True, thumb=True, **kw)

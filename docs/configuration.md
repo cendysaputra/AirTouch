@@ -47,6 +47,7 @@ ignored, so typos don't fail silently.
 | `frame_width`, `frame_height` | `640`, `480` | Requested camera resolution. Higher costs CPU without helping much |
 | `mirror` | `true` | Flip the image so moving right moves the cursor right |
 | `show_preview` | `true` | Show the preview window |
+| `preview_on_top` | `true` | Keep the preview above other windows, so the gesture menus stay visible (Windows and some Linux desktops) |
 | `max_fps` | `30.0` | Process at most this many frames per second. `0` = no limit |
 | `model_path` | `""` | Path to `hand_landmarker.task`. Empty = download and cache |
 | `min_detection_confidence` | `0.6` | MediaPipe: how sure it must be to find a new hand |
@@ -131,6 +132,30 @@ ignored, so typos don't fail silently.
 | `three_finger_action` | `"zoom"` | `"zoom"` or `"volume"` |
 | `three_finger_deadzone` | `0.06` | Movement that is ignored |
 | `three_finger_repeat_seconds` | `0.3` | Time between steps while held |
+
+### Gesture menus
+
+The rock pose (index + pinky) opens the window menu, the pinky alone (or a
+"call me" hand) the navigation menu. Each direction can run any of: `"none"`,
+`"close_tab"`, `"new_tab"`, `"reopen_tab"`, `"close_window"`, `"minimize"`,
+`"maximize"`, `"back"`, `"forward"`, `"reload"`, `"open"` (double click),
+`"show_desktop"`, `"task_view"`, `"file_manager"`, `"copy"`, `"paste"`,
+`"undo"`, `"enter"` and `"escape"`. See [gestures](gestures.md#gesture-menus).
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `menu_enabled` | `true` | Turn both menus on or off |
+| `menu_select_distance` | `0.08` | How far (fraction of the frame) to move the hand to pick an entry |
+| `menu_confirm_seconds` | `0.6` | How long to hold an entry before it runs |
+| `menu_danger_seconds` | `1.2` | Longer hold for `close_tab` and `close_window` |
+| `window_menu_left` | `"close_tab"` | Rock pose, hand to the left |
+| `window_menu_right` | `"new_tab"` | Rock pose, hand to the right |
+| `window_menu_up` | `"maximize"` | Rock pose, hand up (maximize or restore) |
+| `window_menu_down` | `"minimize"` | Rock pose, hand down |
+| `nav_menu_left` | `"back"` | Pinky, hand to the left |
+| `nav_menu_right` | `"forward"` | Pinky, hand to the right |
+| `nav_menu_up` | `"open"` | Pinky, hand up: double click what is under the cursor |
+| `nav_menu_down` | `"reopen_tab"` | Pinky, hand down: undo a closed tab |
 
 ### Pause
 

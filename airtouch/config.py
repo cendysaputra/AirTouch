@@ -18,6 +18,31 @@ SWIPE_ACTIONS = ("tab", "app", "desktop")
 THREE_FINGER_ACTIONS = ("zoom", "volume")
 CURSOR_MODES = ("absolute", "relative")
 HAND_PREFERENCES = ("any", "left", "right")
+# What a direction of a gesture menu can do. See docs/gestures.md.
+MENU_COMMANDS = (
+    "none",
+    "close_tab",
+    "new_tab",
+    "reopen_tab",
+    "close_window",
+    "minimize",
+    "maximize",
+    "back",
+    "forward",
+    "reload",
+    "open",
+    "show_desktop",
+    "task_view",
+    "file_manager",
+    "copy",
+    "paste",
+    "undo",
+    "enter",
+    "escape",
+)
+# Commands that can lose work: they need the longer menu_danger_seconds hold.
+DANGEROUS_COMMANDS = frozenset({"close_tab", "close_window"})
+MENU_DIRECTIONS = ("left", "right", "up", "down")
 
 
 class ConfigError(ValueError):
@@ -41,6 +66,9 @@ class Config:
     frame_height: int = 480
     mirror: bool = True
     show_preview: bool = True
+    # Keep the preview window above other windows, so you can see the gesture
+    # menus while you work in another app (Windows and some Linux desktops).
+    preview_on_top: bool = True
     # Process at most this many frames per second to save CPU. 0 = no limit.
     max_fps: float = 30.0
 
@@ -153,6 +181,27 @@ class Config:
     three_finger_deadzone: float = 0.06  # fraction of frame height
     three_finger_repeat_seconds: float = 0.3
 
+    # --- Gesture menus -----------------------------------------------------
+    # Rock pose (index + pinky up) opens the window menu, pinky alone (or a
+    # "call me" hand) the navigation menu. Move the hand left, right, up or
+    # down to pick an entry and hold it there until the ring fills.
+    menu_enabled: bool = True
+    # How far the hand must move from where the menu opened to pick an entry
+    # (fraction of the frame).
+    menu_select_distance: float = 0.08
+    # How long to hold an entry before it runs.
+    menu_confirm_seconds: float = 0.6
+    # Closing a tab or window needs a longer hold, so it can't happen by accident.
+    menu_danger_seconds: float = 1.2
+    window_menu_left: str = "close_tab"
+    window_menu_right: str = "new_tab"
+    window_menu_up: str = "maximize"
+    window_menu_down: str = "minimize"
+    nav_menu_left: str = "back"
+    nav_menu_right: str = "forward"
+    nav_menu_up: str = "open"
+    nav_menu_down: str = "reopen_tab"
+
     # --- Pause --------------------------------------------------------------
     pause_gesture_enabled: bool = True
     pause_hold_seconds: float = 1.0
@@ -224,6 +273,16 @@ class Config:
         check(0.0 <= self.three_finger_deadzone < 0.5, "three_finger_deadzone must be 0..0.5")
         check(self.three_finger_repeat_seconds > 0, "three_finger_repeat_seconds must be positive")
         check(self.pause_hold_seconds > 0, "pause_hold_seconds must be positive")
+        check(0.02 <= self.menu_select_distance < 0.4, "menu_select_distance must be 0.02..0.4")
+        check(self.menu_confirm_seconds > 0, "menu_confirm_seconds must be positive")
+        check(
+            self.menu_danger_seconds >= self.menu_confirm_seconds,
+            "menu_danger_seconds must be at least menu_confirm_seconds",
+        )
+        for menu in ("window", "nav"):
+            for direction in MENU_DIRECTIONS:
+                name = f"{menu}_menu_{direction}"
+                check(getattr(self, name) in MENU_COMMANDS, f"{name} must be one of {MENU_COMMANDS}")
 
         if problems:
             raise ConfigError("Invalid configuration:\n  - " + "\n  - ".join(problems))
@@ -304,3 +363,8 @@ def _coerce(name: str, value: Any, expected: type) -> Any:
             raise ConfigError(f"{name} must be text")
         return value
     return value
+
+
+def menu_command(cfg: Config, menu: str, direction: str) -> str:
+    """The command ``cfg`` puts on ``direction`` of ``menu`` ("window" or "nav")."""
+    return str(getattr(cfg, f"{menu}_menu_{direction}"))

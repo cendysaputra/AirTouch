@@ -7,7 +7,7 @@ from collections.abc import Sequence
 import cv2
 
 from airtouch import landmarks as lm
-from airtouch.gestures import GestureSnapshot, Pose
+from airtouch.gestures import GestureSnapshot, MenuState, Pose
 
 # BGR colours
 WHITE = (255, 255, 255)
@@ -26,6 +26,31 @@ POSE_LABELS = {
     Pose.THREE: "Three fingers: adjust",
     Pose.PALM: "Palm: swipe",
     Pose.FIST: "Fist: hold to pause",
+    Pose.ROCK: "Rock: window menu",
+    Pose.PINKY: "Pinky: navigation menu",
+}
+
+# Short names for menu entries, drawn around the hand.
+COMMAND_LABELS = {
+    "none": "",
+    "close_tab": "Close tab",
+    "new_tab": "New tab",
+    "reopen_tab": "Reopen tab",
+    "close_window": "Close window",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "open": "Open",
+    "show_desktop": "Desktop",
+    "task_view": "Overview",
+    "file_manager": "Files",
+    "copy": "Copy",
+    "paste": "Paste",
+    "undo": "Undo",
+    "enter": "Enter",
+    "escape": "Esc",
 }
 
 HELP_TEXT = "p/space: pause   q/esc: quit"
@@ -73,6 +98,43 @@ def draw_hand(frame, hand: Sequence[Sequence[float]], snapshot: GestureSnapshot)
         cv2.ellipse(frame, index, (18, 18), -90, 0, sweep, YELLOW, 3, cv2.LINE_AA)
 
 
+def draw_menu(frame, menu: MenuState, entries: dict[str, str], select_distance: float) -> None:
+    """Draw a gesture menu: four entries around where it opened, the held one with a ring.
+
+    ``entries`` maps "left"/"right"/"up"/"down" to command names.
+    """
+    height, width = frame.shape[:2]
+    ax, ay = menu.anchor
+    centre = (int(ax * width), int(ay * height))
+    reach = int(select_distance * 1.6 * height)
+    hand = (int((ax + menu.offset[0]) * width), int((ay + menu.offset[1]) * height))
+    cv2.circle(frame, centre, int(select_distance * height), GREY, 1, cv2.LINE_AA)
+    cv2.line(frame, centre, hand, WHITE, 1, cv2.LINE_AA)
+    offsets = {"left": (-reach, 0), "right": (reach, 0), "up": (0, -reach), "down": (0, reach)}
+    for direction, (ox, oy) in offsets.items():
+        label = COMMAND_LABELS.get(entries.get(direction, "none"), "")
+        if not label:
+            continue
+        chosen = direction == menu.choice
+        if chosen and menu.done:
+            color = GREEN
+        elif chosen:
+            color = RED if menu.danger else YELLOW
+        else:
+            color = WHITE
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        x = min(max(centre[0] + ox - tw // 2, 2), width - tw - 2)
+        y = min(max(centre[1] + oy + th // 2, th + 40), height - 32)
+        cv2.rectangle(frame, (x - 4, y - th - 4), (x + tw + 4, y + 5), DARK, -1)
+        cv2.putText(
+            frame, label, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2 if chosen else 1, cv2.LINE_AA
+        )
+        if chosen and not menu.done and menu.progress > 0:
+            sweep = int(360 * menu.progress)
+            ring_at = (x + tw // 2, y - th // 2)
+            cv2.ellipse(frame, ring_at, (tw // 2 + 10, 16), -90, 0, sweep, color, 2, cv2.LINE_AA)
+
+
 def draw_region(frame, region: tuple[float, float, float, float], paused: bool) -> None:
     height, width = frame.shape[:2]
     x0, y0, x1, y1 = region
@@ -102,6 +164,9 @@ def draw_status(
         detail = "Right click"
     elif snapshot.pinching:
         detail = "Pinch"
+    elif snapshot.menu is not None and snapshot.menu.choice and not snapshot.menu.done:
+        label = COMMAND_LABELS.get(snapshot.menu.command, "")
+        detail = f"Hold: {label}" if label else POSE_LABELS.get(snapshot.pose, "")
     else:
         detail = POSE_LABELS.get(snapshot.pose, "")
 
@@ -128,10 +193,17 @@ def render(
     region: tuple[float, float, float, float],
     fps: float,
     message: str = "",
+    menus: dict[str, dict[str, str]] | None = None,
+    menu_select_distance: float = 0.08,
 ):
-    """Draw everything on ``frame`` (BGR, modified in place) and return it."""
+    """Draw everything on ``frame`` (BGR, modified in place) and return it.
+
+    ``menus`` maps "window"/"nav" to their entries, for drawing an open menu.
+    """
     draw_region(frame, region, snapshot.paused)
     if hand is not None:
         draw_hand(frame, hand, snapshot)
+    if snapshot.menu is not None and menus is not None:
+        draw_menu(frame, snapshot.menu, menus.get(snapshot.menu.menu, {}), menu_select_distance)
     draw_status(frame, snapshot, fps, message)
     return frame

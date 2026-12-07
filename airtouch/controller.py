@@ -75,6 +75,84 @@ def adjust_keys(action: str, direction: int, platform: str | None = None) -> Hot
     raise ValueError(f"Unknown three-finger action: {action}")
 
 
+def menu_hotkey(command: str, platform: str | None = None) -> Hotkey:
+    """Keys for a gesture-menu command (everything except ``"open"``)."""
+    plat = platform or current_platform()
+    mac = plat == "mac"
+    mod = "command" if mac else "ctrl"
+    keys: dict[str, Hotkey] = {
+        # Ctrl/Cmd+W closes a browser tab, an editor tab and a File Explorer window.
+        "close_tab": (mod, "w"),
+        "new_tab": (mod, "t"),
+        "reopen_tab": (mod, "shift", "t"),
+        "close_window": ("command", "shift", "w") if mac else ("alt", "f4"),
+        "back": ("command", "[") if mac else ("alt", "left"),
+        "forward": ("command", "]") if mac else ("alt", "right"),
+        "reload": ("command", "r") if mac else ("f5",),
+        "copy": (mod, "c"),
+        "paste": (mod, "v"),
+        "undo": (mod, "z"),
+        "enter": ("enter",),
+        "escape": ("esc",),
+        "show_desktop": vertical_swipe_hotkey("down", plat),
+        "task_view": vertical_swipe_hotkey("up", plat),
+    }
+    if plat == "windows":
+        keys |= {"minimize": ("win", "down"), "maximize": ("win", "up"), "file_manager": ("win", "e")}
+    elif mac:
+        keys |= {
+            "minimize": ("command", "m"),
+            "maximize": ("ctrl", "command", "f"),  # full screen on and off
+            "file_manager": ("command", "option", "space"),  # a Finder window
+        }
+    else:
+        keys |= {
+            "minimize": ("winleft", "h"),
+            "maximize": ("winleft", "up"),
+            "file_manager": ("winleft", "e"),
+        }
+    try:
+        return keys[command]
+    except KeyError:
+        raise ValueError(f"Unknown menu command: {command}") from None
+
+
+def windows_window_command(command: str) -> bool:
+    """Minimize or maximize/restore the active window on Windows.
+
+    Win+Down only restores a maximized window (it needs a second press to
+    minimize), so we ask Windows directly. Returns False when there is no
+    active window, so the caller can fall back to the hotkey.
+    """
+    import ctypes
+
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return False
+    sw_maximize, sw_minimize, sw_restore = 3, 6, 9
+    if command == "minimize":
+        user32.ShowWindow(hwnd, sw_minimize)
+    elif command == "maximize":
+        user32.ShowWindow(hwnd, sw_restore if user32.IsZoomed(hwnd) else sw_maximize)
+    else:
+        return False
+    return True
+
+
+def run_menu_command(controller: Controller, command: str, platform: str | None = None) -> None:
+    """Carry out a gesture-menu command on ``controller``."""
+    if command == "none":
+        return
+    if command == "open":
+        # Opens the file, folder or link under the cursor.
+        controller.double_click()
+        return
+    if command in ("minimize", "maximize") and controller.window_command(command):
+        return
+    controller.hotkey(menu_hotkey(command, platform))
+
+
 def scroll_units_per_notch(platform: str | None = None) -> int:
     """pyautogui scroll units for one wheel notch.
 
@@ -139,6 +217,14 @@ class Controller:
     def hotkey(self, keys: Hotkey) -> None:
         raise NotImplementedError
 
+    def double_click(self, button: str = "left") -> None:
+        self.click(button)
+        self.click(button)
+
+    def window_command(self, command: str) -> bool:
+        """Minimize or maximize the active window natively. False = use the hotkey."""
+        return False
+
     def release_all(self) -> None:
         """Make sure no button is left pressed (called on pause and exit)."""
 
@@ -152,6 +238,7 @@ class PyAutoGuiController(Controller):
         self,
         platform: str | None = None,
         native_hscroll: Callable[[int], None] | None = None,
+        native_window: Callable[[str], bool] | None = None,
     ) -> None:
         try:
             import pyautogui  # imported lazily: it needs a display to load
@@ -174,6 +261,9 @@ class PyAutoGuiController(Controller):
         if native_hscroll is None:
             native_hscroll = {"windows": windows_hscroll, "mac": mac_hscroll}.get(self._platform)
         self._native_hscroll = native_hscroll
+        if native_window is None and self._platform == "windows":
+            native_window = windows_window_command
+        self._native_window = native_window
 
     def _guard(self, fn: Callable[[], None]) -> None:
         try:
@@ -219,6 +309,18 @@ class PyAutoGuiController(Controller):
 
     def hotkey(self, keys: Hotkey) -> None:
         self._guard(lambda: self._pg.hotkey(*keys, interval=0.02, _pause=False))
+
+    def double_click(self, button: str = "left") -> None:
+        self._guard(lambda: self._pg.doubleClick(button=button, _pause=False))
+
+    def window_command(self, command: str) -> bool:
+        if self._native_window is None:
+            return False
+        self._guard(lambda: self._pg.failSafeCheck())
+        try:
+            return self._native_window(command)
+        except Exception:  # pragma: no cover - depends on the machine
+            return False
 
     def release_all(self) -> None:
         for button in list(self._pressed):
@@ -273,3 +375,7 @@ class DryRunController(Controller):
     def hotkey(self, keys: Hotkey) -> None:
         self.events.append(("hotkey", keys))
         self._log(f"[dry-run] hotkey {'+'.join(keys)}")
+
+    def double_click(self, button: str = "left") -> None:
+        self.events.append(("double_click", button))
+        self._log(f"[dry-run] {button} double click")
