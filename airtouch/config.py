@@ -18,6 +18,7 @@ SWIPE_ACTIONS = ("tab", "app", "desktop")
 THREE_FINGER_ACTIONS = ("zoom", "volume")
 CURSOR_MODES = ("absolute", "relative")
 HAND_PREFERENCES = ("any", "left", "right")
+LANGUAGES = ("en", "id")
 # What a direction of a gesture menu can do. See docs/gestures.md.
 MENU_COMMANDS = (
     "none",
@@ -69,6 +70,10 @@ class Config:
     # Keep the preview window above other windows, so you can see the gesture
     # menus while you work in another app (Windows and some Linux desktops).
     preview_on_top: bool = True
+    # Show the gesture cheat sheet in the preview (h toggles it).
+    show_guide: bool = True
+    # Language of the words in the preview: "en" or "id" (Bahasa Indonesia).
+    language: str = "en"
     # Process at most this many frames per second to save CPU. 0 = no limit.
     max_fps: float = 30.0
 
@@ -217,6 +222,7 @@ class Config:
                 problems.append(message)
 
         check(self.camera_index >= 0, "camera_index must be 0 or more")
+        check(self.language in LANGUAGES, f"language must be one of {LANGUAGES}")
         check(self.frame_width > 0 and self.frame_height > 0, "frame size must be positive")
         check(self.max_fps >= 0, "max_fps must be 0 (no limit) or more")
         check(0.0 <= self.min_detection_confidence <= 1.0, "min_detection_confidence must be 0..1")

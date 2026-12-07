@@ -71,3 +71,32 @@ def test_q_quits_with_frames(monkeypatch):
     FakeWindow(monkeypatch, keys=[-1, -1, 27])
     _, camera, _ = run_with_preview(frames(syn.point(), 50))
     assert len(camera.script) == 47
+
+
+def test_practice_mode_shows_steps_and_n_skips(monkeypatch):
+    from airtouch.tutorial import Tutorial
+
+    FakeWindow(monkeypatch, keys=[ord("n"), ord("h"), -1, ord("h")])
+    created = []
+    original = Tutorial.for_config
+
+    def for_config(cfg):
+        created.append(original(cfg))
+        return created[-1]
+
+    monkeypatch.setattr(Tutorial, "for_config", staticmethod(for_config))
+    camera = FakeCamera(frames(syn.point(), 60), FakeClock())
+    controller = DryRunController(log=lambda m: None)
+    cfg = Config().updated(show_preview=True, mirror=False, max_fps=0.0)
+    code = app.run(
+        cfg,
+        controller=controller,
+        tracker=FakeTracker(camera),
+        camera=camera,
+        clock=camera.clock,
+        practice=True,
+    )
+    assert code == 0
+    tutorial = created[0]
+    # "hand" was skipped with n, then a second of pointing finished "move".
+    assert tutorial.index >= 2

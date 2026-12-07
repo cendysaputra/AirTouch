@@ -33,6 +33,8 @@ ignored, so typos don't fail silently.
 | `default` | Everyone | Nothing |
 | `precise` | Small buttons, design work | Steadier cursor, slower pose switching |
 | `fast` | Big or multiple screens | Less hand travel, snappier cursor |
+| `beginner` | First days with AirTouch | Calmest cursor, slower poses, longer menu holds, swipes off, guide on |
+| `classic` | The feel of AirTouch 0.2 | No precision gain or stabilizer, margin 0.15 |
 | `trackpad` | Precise long moves | Relative cursor, `relative_gain` 1.8 |
 | `accessible` | Hard to pinch | Dwell click on; drag, swipes and three-finger off |
 | `laptop` | Battery and busy rooms | 20 fps cap, ignores far-away hands |
@@ -48,6 +50,8 @@ ignored, so typos don't fail silently.
 | `mirror` | `true` | Flip the image so moving right moves the cursor right |
 | `show_preview` | `true` | Show the preview window |
 | `preview_on_top` | `true` | Keep the preview above other windows, so the gesture menus stay visible (Windows and some Linux desktops) |
+| `show_guide` | `true` | Show the gesture cheat sheet in the preview at start. `h` toggles it, `--no-guide` hides it |
+| `language` | `"en"` | Language of the preview texts: `en` or `id` (Bahasa Indonesia). `--lang id` |
 | `max_fps` | `30.0` | Process at most this many frames per second. `0` = no limit |
 | `model_path` | `""` | Path to `hand_landmarker.task`. Empty = download and cache |
 | `min_detection_confidence` | `0.6` | MediaPipe: how sure it must be to find a new hand |
