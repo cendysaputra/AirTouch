@@ -38,6 +38,19 @@ PROFILES: dict[str, dict[str, Any]] = {
         "cursor_stabilizer": 0.0,
         "precision_gain": 1.0,
     },
+    # First days with AirTouch: calm cursor, slower gestures, no palm swipes
+    # (an open hand shown to the camera would switch tabs), guide on.
+    "beginner": {
+        "precision_gain": 0.35,
+        "cursor_stabilizer": 0.005,
+        "smoothing_min_cutoff": 0.8,
+        "pose_stable_frames": 4,
+        "drag_hold_seconds": 0.6,
+        "menu_confirm_seconds": 0.8,
+        "menu_danger_seconds": 1.5,
+        "swipe_enabled": False,
+        "show_guide": True,
+    },
     # Works like a trackpad: lift the hand out of view to re-centre.
     "trackpad": {
         "cursor_mode": "relative",
