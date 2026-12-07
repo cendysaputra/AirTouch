@@ -31,6 +31,8 @@ Documentation: [gestures](docs/gestures.md) · [configuration](docs/configuratio
 | 🤟 Three fingers | Index + middle + ring up, raise or lower the hand | Zoom in / out (or volume) |
 | 🖐️ Palm swipe | Open palm, swipe left or right | Previous / next tab |
 | 🖐️ Palm swipe up / down | Open palm, swipe up or down (off by default, `swipe_vertical_enabled`) | Task View / show desktop (Mission Control on macOS) |
+| 🤘 Rock + move | Index + pinky up, move the hand and hold | Window menu: ← close tab, → new tab, ↑ maximize, ↓ minimize |
+| 🤙 Pinky + move | Only the pinky up, move the hand and hold | Navigation menu: ← back, → forward, ↑ open (double click), ↓ reopen closed tab |
 | ✊ Fist hold | Make a fist for about 1 second | Pause / resume |
 | ☝️ Hold still | Optional (`--profile accessible`) | Dwell click, no pinch needed |
 
