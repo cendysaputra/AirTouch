@@ -116,7 +116,8 @@ python -m airtouch --dry-run          # print actions instead of moving the mous
 python -m airtouch --camera 1         # use another webcam
 python -m airtouch --no-preview       # run without the preview window
 python -m airtouch --swipe app        # palm swipe switches apps instead of tabs
-python -m airtouch --margin 0.2       # bigger margin = less hand movement for the same cursor travel
+python -m airtouch --precision 0.3    # calmer cursor for slow, careful moves (1 = off)
+python -m airtouch --margin 0.25      # bigger margin = less hand movement for the same cursor travel
 python -m airtouch --smoothing 0.6    # lower = smoother cursor, higher = snappier
 python -m airtouch --profile trackpad  # cursor moves like a trackpad (see profiles below)
 python -m airtouch --hand right       # only follow your right hand
@@ -162,8 +163,9 @@ Start from a profile if one fits:
 | Profile | For |
 | --- | --- |
 | `default` | The standard settings (same as no profile) |
-| `precise` | Small buttons: steadier cursor |
-| `fast` | Big screens: less hand travel |
+| `precise` | Small buttons: steadier, calmer cursor |
+| `fast` | Big screens: less hand travel, livelier cursor |
+| `classic` | The cursor of AirTouch 0.2 (no precision or stabilizer) |
 | `trackpad` | Relative cursor, lift the hand to re-centre |
 | `accessible` | Dwell click instead of pinching, fewer gestures |
 | `laptop` | 20 fps cap, ignores people in the background |
@@ -183,7 +185,9 @@ The settings you're most likely to tune:
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `camera_index` | `0` | Which webcam to use |
-| `active_region_margin` | `0.15` | Part of each frame edge that is ignored. Higher = more sensitive cursor |
+| `active_region_margin` | `0.2` | Part of each frame edge that is ignored. Higher = less hand travel |
+| `precision_gain` | `0.45` | Slow hand moves move the cursor only this much, for careful aiming. `1.0` = off |
+| `cursor_stabilizer` | `0.004` | Hand tremor smaller than this never moves the cursor |
 | `active_region_shift_y` | `-0.08` | Moves the active region up so your wrist stays in frame when pointing low |
 | `smoothing_min_cutoff` | `1.0` | One Euro filter cutoff. Lower = steadier but laggier cursor |
 | `smoothing_beta` | `8.0` | How fast the filter loosens up when you move quickly |
@@ -265,6 +269,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 | Problem | Fix |
 | --- | --- |
 | `Cannot open camera 0` | Try `--camera 1`, close other apps using the webcam, check OS camera permission |
+| Cursor too sensitive | `--precision 0.3`, or `--profile precise` |
 | Cursor jittery | Lower `--smoothing`, improve lighting, keep the hand inside the box |
 | Cursor laggy | Raise `--smoothing` or `smoothing_beta` |
 | Too many accidental clicks | Lower `pinch_threshold` (e.g. `0.2`) |

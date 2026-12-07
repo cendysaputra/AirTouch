@@ -61,12 +61,17 @@ ignored, so typos don't fail silently.
 | --- | --- | --- |
 | `cursor_mode` | `"absolute"` | `"absolute"`: point at the screen. `"relative"`: trackpad |
 | `relative_gain` | `1.5` | Relative mode speed. 1.0 = active region width moves one screen width |
-| `active_region_margin` | `0.15` | Ignored part of each frame edge. Higher = less hand travel |
+| `active_region_margin` | `0.2` | Ignored part of each frame edge. Higher = less hand travel |
 | `active_region_shift_y` | `-0.08` | Moves the region up so the wrist stays in frame when pointing low |
 | `smoothing_min_cutoff` | `1.0` | One Euro filter. Lower = steadier but laggier |
 | `smoothing_beta` | `8.0` | How quickly the filter loosens when the hand moves fast |
 | `smoothing_d_cutoff` | `1.0` | Smoothing of the speed estimate. Rarely needs changing |
 | `cursor_deadzone_px` | `2` | Movements up to this many pixels are ignored |
+| `cursor_stabilizer` | `0.004` | Soft dead zone (fraction of the active region): hand tremor smaller than this never moves the cursor. `0` = off |
+| `precision_gain` | `0.45` | Share of a *slow* hand movement the cursor follows, for careful aiming. Fast moves always get the full movement. `1.0` = off |
+| `precision_slow_speed` | `0.25` | Hand speed (active regions per second) up to which `precision_gain` applies fully |
+| `precision_fast_speed` | `1.0` | Hand speed from which the cursor follows the hand 1:1 |
+| `precision_max_offset` | `0.1` | Absolute mode: how far the cursor may trail the hand after slow moves before it is pulled along |
 
 ### Poses
 
